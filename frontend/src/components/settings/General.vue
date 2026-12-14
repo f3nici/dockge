@@ -160,6 +160,22 @@
                 <div class="form-text">{{ $t("defaultComposeTemplateHint") }}</div>
             </div>
 
+            <!-- Default compose override file for new stacks -->
+            <div class="mb-4">
+                <label class="form-label" for="defaultComposeOverrideTemplate">
+                    {{ $t("defaultComposeOverrideTemplate") }}
+                </label>
+                <textarea
+                    id="defaultComposeOverrideTemplate"
+                    v-model="settings.defaultComposeOverrideTemplate"
+                    class="form-control code-textarea"
+                    rows="6"
+                    spellcheck="false"
+                    :placeholder="$t('defaultComposeOverrideTemplatePlaceholder')"
+                ></textarea>
+                <div class="form-text">{{ $t("defaultComposeOverrideTemplateHint") }}</div>
+            </div>
+
             <!-- Save Button -->
             <div>
                 <button class="btn btn-primary" type="submit">

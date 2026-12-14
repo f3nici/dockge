@@ -44,6 +44,7 @@ const GENERAL_SETTING_KEYS = new Set([
     "autoUpdatePrune",
     "autoUpdateDefault",
     "defaultComposeTemplate",
+    "defaultComposeOverrideTemplate",
 ]);
 
 /**

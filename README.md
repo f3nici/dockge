@@ -84,6 +84,8 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 - **REST API** - For Home Assistant, Homepage, scripts and anything else that is not a browser. See [REST API](#rest-api) below.
 - **Updating Dockge's Own Stack** - When Dockge runs in a stack in its own stacks folder, updating, deploying, starting or restarting that stack no longer leaves it stopped halfway. `docker compose up` run from inside Dockge used to stop Dockge, and with it the very command that was meant to start the new container. Dockge now pulls the images itself, then hands the last step to a short-lived helper container, which runs Dockge's own image with Dockge's volumes, so compose sees exactly the paths it sees from Dockge, and outlives the restart. Once Dockge is back, the helper's output is added to the update history. Stopping or taking down that stack, or deleting it, is refused with what to run on the host instead, since nothing would be left to start it again. An auto update run updates Dockge's own stack last, after every other stack and every agent.
 - **Scheduled Work on the Dashboard** - Each agent on the dashboard shows when it next checks for image updates, and when its stacks are next auto updated: for an agent, that is the master's next run, which covers every agent, or the agent's own schedule if it has one that comes first. Agents older than 2.2.0 show neither.
+- **Default Override File** - Settings → General can hold a default `compose.override.yaml` as well as a default `compose.yaml`. New stacks start with it in the override editor, so labels such as Caddy's can live there while the compose file stays as you copied it.
+- **MCP Server** - Claude and other MCP clients can list stacks, read their status, logs and compose files, and start, stop, restart and update them, on this instance and its agents. Off by default; see [MCP server](#mcp-server).
 
 ## REST API
 
@@ -103,6 +105,7 @@ The endpoints and what they return follow the REST API of [finder39/dockge](http
 | GET | `/api/agents` | This instance and its agents, with their versions. `/api/agents/status` adds whether each is connected. |
 | GET | `/api/stacks` | Every stack on every instance, with its services, status, and whether it has image updates waiting and takes part in auto update |
 | GET | `/api/stacks/:name/status` | One stack, freshly read |
+| GET | `/api/stacks/:name/logs` | Recent log lines of the stack's containers, as `{ "logs": "...", "truncated": false }`. Query: `service`, `tail` (lines per container, up to 2000), `since` (`30m`, or a timestamp), `timestamps=true`. Agents need 2.3.0 or newer. |
 | POST | `/api/stacks/:name/start` | Start a stack. Also `stop` and `restart`. |
 | POST | `/api/stacks/:name/update` | Pull a stack's images and recreate it. Body: `{ "prune": true, "pruneAll": false }`, both optional and off by default. |
 | POST | `/api/stacks/:name/check-updates` | Ask the registries whether a stack's images have updates |
@@ -115,6 +118,35 @@ The endpoints and what they return follow the REST API of [finder39/dockge](http
 | POST | `/api/scheduler/trigger` | Run auto update now, like *Update now* in Settings. Answers straight away with 202. |
 
 Errors come back as `{ "ok": false, "error": "..." }` with a matching status: 401 for a missing or wrong key, 403 for a write with a read-only key, 404 for a stack or agent that is not there, 409 for something already running or refused (such as stopping Dockge's own stack), and 502 or 504 when an agent cannot be reached or does not answer in time.
+
+## MCP server
+
+Dockge can act as an [MCP](https://modelcontextprotocol.io) server, so Claude and other MCP clients can look after your stacks. It is off by default. Turn it on under *Settings → API*, or set `DOCKGE_MCP_ENABLED=true` in Dockge's environment. It also needs an API key, the same keys the REST API takes; a read-only key only gets the tools that change nothing.
+
+To connect Claude Code:
+
+```bash
+claude mcp add --transport http dockge https://dockge.example.com/mcp --header "Authorization: Bearer dk_..."
+```
+
+Any other client: add a Streamable HTTP server at `https://<your dockge>/mcp`, with the header `Authorization: Bearer <key>` (or `X-API-Key: <key>`). Put Dockge behind HTTPS before reaching it from outside your network, since the key travels with every request.
+
+| Tool | What it does | Read-only key |
+|------|--------------|---------------|
+| `list_agents` | This host and its agents, whether each is connected, and their versions | Yes |
+| `list_stacks` | Every stack on every host, with its state, services and waiting image updates | Yes |
+| `get_stack` | One stack, freshly read, with each container's state, health, image and ports | Yes |
+| `get_stack_logs` | Recent log lines, for the whole stack or one service; `tail`, `since`, `timestamps` | Yes |
+| `get_stack_compose` | The stack's compose.yaml. Its `.env` is never sent, since that is where secrets go. | Yes |
+| `check_stack_updates` | Ask the registries whether the stack's images have newer versions | Yes |
+| `get_update_history` | Past updates, newest first | Yes |
+| `get_scheduler` | The auto update schedule and whether a run is going | Yes |
+| `start_stack`, `stop_stack`, `restart_stack` | Start, stop or restart a stack | No |
+| `update_stack` | Pull a stack's images and recreate what changed, recorded in the update history | No |
+
+Every tool that is about one stack takes `agent`, an agent's endpoint or name, to act on that agent instead of this host. Nothing deletes: there are no tools to remove or take down a stack, or to prune. Starting, stopping and updating only work on stacks Dockge manages. When an action is still going after about a minute, the tool says so and the work carries on; `get_stack` or `get_update_history` shows how it ended.
+
+Browser-based clients send an `Origin` header, and requests from a page on another site are refused. To use one, such as the MCP Inspector, list its origin in `DOCKGE_MCP_ALLOWED_ORIGINS` (comma separated, for example `http://localhost:6274`).
 
 ## 📖 Usage
 
