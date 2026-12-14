@@ -86,6 +86,26 @@
             <div class="form-text" v-html="$t('apiUsageHint')"></div>
         </div>
 
+        <!-- MCP -->
+        <div class="mt-4">
+            <h5>{{ $t("mcpTitle") }}</h5>
+            <!-- eslint-disable-next-line vue/no-v-html -- renders a $t() translation, not user input -->
+            <p class="form-text" v-html="$t('mcpDescription')"></p>
+
+            <div class="form-check form-switch mb-1">
+                <input id="mcpEnabled" class="form-check-input" type="checkbox" :checked="mcpEnabled" :disabled="mcpForcedByEnv || savingMcp" @change="setMcpEnabled($event.target.checked)" />
+                <label class="form-check-label" for="mcpEnabled">{{ $t("mcpEnable") }}</label>
+            </div>
+            <div v-if="mcpForcedByEnv" class="form-text mb-3">{{ $t("mcpForcedByEnv") }}</div>
+            <div v-else class="form-text mb-3">{{ $t("mcpEnableHint") }}</div>
+
+            <template v-if="mcpEnabled">
+                <div class="form-text mb-1">{{ $t("mcpConnectClaude") }}</div>
+                <pre class="usage mb-1">claude mcp add --transport http dockge {{ mcpURL }} --header "Authorization: Bearer {{ newKey ? newKey.key : "&lt;key&gt;" }}"</pre>
+                <div class="form-text">{{ $t("mcpConnectOther", [ mcpURL ]) }}</div>
+            </template>
+        </div>
+
         <Confirm ref="confirmDelete" btn-style="btn-danger" :yes-text="$t('delete')" :no-text="$t('cancel')" @yes="deleteKey">
             {{ $t("apiKeyDeleteConfirm", [ deleting?.name ?? "" ]) }}
         </Confirm>
@@ -105,6 +125,9 @@ export default {
         return {
             keys: [],
             envKey: false,
+            mcpEnabled: false,
+            mcpForcedByEnv: false,
+            savingMcp: false,
             creating: false,
             form: {
                 name: "",
@@ -128,6 +151,11 @@ export default {
         apiURL() {
             return new URL("api/", document.baseURI).href;
         },
+
+        /** Where the MCP server is, as this browser reaches Dockge */
+        mcpURL() {
+            return new URL("mcp", document.baseURI).href;
+        },
     },
 
     mounted() {
@@ -140,8 +168,23 @@ export default {
                 if (res.ok) {
                     this.keys = res.keys;
                     this.envKey = res.envKey;
+                    this.mcpEnabled = !!res.mcpEnabled;
+                    this.mcpForcedByEnv = !!res.mcpForcedByEnv;
                 } else {
                     this.$root.toastRes(res);
+                }
+            });
+        },
+
+        setMcpEnabled(enabled) {
+            this.savingMcp = true;
+            this.$root.getSocket().emit("setMcpEnabled", enabled, (res) => {
+                this.savingMcp = false;
+                if (res.ok) {
+                    this.mcpEnabled = !!res.mcpEnabled;
+                } else {
+                    this.$root.toastRes(res);
+                    this.load();
                 }
             });
         },

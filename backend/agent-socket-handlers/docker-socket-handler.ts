@@ -656,6 +656,35 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // getStackLogs - a stack's recent log lines as an answer, for the REST
+        // API and MCP of another Dockge, which have no terminal to stream
+        // them to. New in 2.3.0.
+        agentSocket.on("getStackLogs", async (stackName : unknown, options : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+
+                const opts = (options && typeof options === "object" ? options : {}) as LooseObject;
+                const stack = await Stack.getStack(server, stackName);
+                const result = await stack.readLogs({
+                    service: typeof opts.service === "string" ? opts.service : undefined,
+                    tail: typeof opts.tail === "number" ? opts.tail : undefined,
+                    since: typeof opts.since === "string" ? opts.since : undefined,
+                    timestamps: opts.timestamps === true,
+                });
+
+                callbackResult({
+                    ok: true,
+                    ...result,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // Services status
         agentSocket.on("updateStackData", async (stackName : unknown, callback) => {
             try {

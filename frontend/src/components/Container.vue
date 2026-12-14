@@ -87,7 +87,7 @@
             <div class="col">
                 <span class="badge me-1" :class="bgStyle">{{ status }}</span>
 
-                <a v-for="port in composeService.get('ports', [], true)" :key="port" :href="parsePort(port).url" target="_blank">
+                <a v-for="(port, index) in composeService.get('ports', [], true)" :key="index" :href="parsePort(port).url" target="_blank">
                     <span v-if="started" class="badge me-1 bg-secondary">{{ parsePort(port).fullDisplay }}</span>
                 </a>
             </div>
@@ -497,7 +497,7 @@ export default defineComponent({
             this.stopComposeAction();
         },
 
-        parsePort(port: string) {
+        parsePort(port: unknown) {
             if (this.stack.endpoint) {
                 return parseDockerPort(port, this.stack.primaryHostname);
             } else {

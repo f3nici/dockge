@@ -64,11 +64,13 @@ describe("Stack.resolveStackDir", () => {
         expect(() => Stack.resolveStackDir(fakeServer(), ".")).toThrow(ValidationError);
     });
 
-    // path.join() treats a leading slash as just another separator, so an
-    // absolute-looking name lands inside the stacks directory rather than at
-    // the root. Containment holds; it is worth pinning down that it does.
-    it("contains an absolute-looking name inside the stacks directory", () => {
-        expect(Stack.resolveStackDir(fakeServer(), "/etc")).toBe(path.join(fs.realpathSync(stacksDir), "etc"));
+    // A name is one directory name. "/etc" used to land inside the stacks
+    // directory as "etc", and "./web" or "web/data" named a stack, or a folder
+    // in one, under a second spelling that guards keyed by name did not know.
+    it("rejects a name with a path separator in it", () => {
+        for (const name of [ "/etc", "./web", "web/.", "web/data", "web\\data", "." ]) {
+            expect(() => Stack.resolveStackDir(fakeServer(), name), name).toThrow(ValidationError);
+        }
     });
 
     // A lexical resolve only rules out "..", and says nothing about a symlink.

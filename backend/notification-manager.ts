@@ -8,6 +8,9 @@ import http from "http";
 /** Where notifications go when nothing else is configured */
 export const DEFAULT_NTFY_SERVER_URL = "https://ntfy.sh";
 
+/** How long a NTFY server gets to answer a notification */
+const NTFY_TIMEOUT_MS = 10 * 1000;
+
 /**
  * Check that a server URL is a well-formed http(s) URL.
  *
@@ -126,15 +129,33 @@ export function normalizeNotificationSettings(input: unknown, previous: Notifica
         }
     }
 
+    // The stored token and password were given for one server. Kept when the
+    // form leaves them out, but only while it still points at that server:
+    // otherwise Test, or a save, would send them to whatever URL was typed in.
+    const secretsFrom = previous && sameOrigin(ntfyServerUrl, previous.ntfyServerUrl) ? previous : null;
+
     return {
         enabled: raw.enabled,
         ntfyServerUrl,
         ntfyTopic,
-        ntfyToken: readSecret(raw, "ntfyToken", previous?.ntfyToken),
+        ntfyToken: readSecret(raw, "ntfyToken", secretsFrom?.ntfyToken),
         ntfyUsername: readOptionalString(raw, "ntfyUsername", previous?.ntfyUsername),
-        ntfyPassword: readSecret(raw, "ntfyPassword", previous?.ntfyPassword),
+        ntfyPassword: readSecret(raw, "ntfyPassword", secretsFrom?.ntfyPassword),
         enabledEvents,
     };
+}
+
+/**
+ * Whether two server URLs point at the same scheme, host and port.
+ * @param a One URL
+ * @param b The other, if any
+ */
+function sameOrigin(a: string, b: string | undefined): boolean {
+    try {
+        return new URL(a).origin === new URL(b || DEFAULT_NTFY_SERVER_URL).origin;
+    } catch (e) {
+        return false;
+    }
 }
 
 /**
@@ -547,6 +568,10 @@ export class NotificationManager {
             }
 
             const options: http.RequestOptions = {
+                // A server that takes the connection and never answers would
+                // otherwise hold this, and the stack refresh waiting on it,
+                // for good
+                timeout: NTFY_TIMEOUT_MS,
                 hostname: url.hostname,
                 port: url.port || (isHttps ? 443 : 80),
                 // JSON publishing posts to the server root rather than to a
@@ -579,6 +604,10 @@ export class NotificationManager {
             req.on("error", (error) => {
                 log.error("notification", `Error sending notification: ${error.message}`);
                 resolve(false);
+            });
+
+            req.on("timeout", () => {
+                req.destroy(new Error(`no answer within ${NTFY_TIMEOUT_MS / 1000} seconds`));
             });
 
             req.write(postData);

@@ -1,0 +1,40 @@
+# Changelog
+
+Release notes for each version, ready to paste into a GitHub release. The newest is first.
+
+## V2.3.0
+
+`docker pull f3nici/dockge:V2.3.0`
+
+### Upgrading
+
+- Change the image to `f3nici/dockge:V2.3.0`, or pull `f3nici/dockge:latest`, on the master and on every agent. Nothing else in `compose.yaml` has to change.
+- Optional environment variables:
+  - `DOCKGE_MCP_ENABLED=true` turns the MCP server on and keeps it on. Without it, the toggle in *Settings → API* decides, and it starts off.
+  - `DOCKGE_MCP_ALLOWED_ORIGINS` lists browser-based MCP clients allowed to call it, comma separated, for example `http://localhost:6274` for the MCP Inspector. Claude Code and other programs need nothing here.
+- Agents need 2.3.0 for the new logs endpoint and the `get_stack_logs` tool. Everything else works with agents on 2.2.0.
+
+### New
+
+- **MCP server** at `/mcp`. Claude and other MCP clients can list stacks, read their status, logs and compose files, and start, stop, restart and update them, on this host and its agents. It is off until turned on, needs an API key, and gives read-only keys only the tools that change nothing. No tool deletes, takes a stack down or prunes. To connect Claude Code: `claude mcp add --transport http dockge https://<your dockge>/mcp --header "Authorization: Bearer <key>"`. See the README for the tools.
+- **Logs over the REST API**: `GET /api/stacks/:name/logs`, with `service`, `tail`, `since` and `timestamps`.
+- **Default override file** for new stacks, under *Settings → General* (#100). New stacks start with it in the override editor.
+
+### Fixed
+
+- `${VAR:-default}` substitution applies when a stack has no `.env`, and inside lists of maps such as long-syntax ports and volumes.
+- Numeric and long-syntax ports no longer break the container card.
+- Agents behind a base path connect, and testing an agent times out instead of hanging.
+- One-shot services that exited with code 0 no longer mark a stack as exited or send a "service down" notification. Restarting and dead containers count as exited.
+- Stacks Dockge does not manage no longer fail to load their status.
+- ntfy notifications time out after 10 seconds instead of hanging.
+- The ntfy test notification no longer sends the saved token or password to a different server than the one saved.
+- Stack names such as `..` or names with slashes are refused before any path is built.
+- Two setups at once could both create a user, and two updates of Dockge's own stack at once could both run. Both are refused now.
+
+### Security
+
+- Updated socket.io, express, ws, tar and the build tools to clear their published advisories. `npm audit` reports no high or critical issues.
+- Healthcheck binary built with Go 1.25.
+
+**Full Changelog**: https://github.com/f3nici/dockge/compare/V2.2.0...V2.3.0

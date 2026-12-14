@@ -323,6 +323,31 @@ export class SelfStack {
      * @returns The name of the helper container
      */
     static async handOff(dataDir : string, request : HandOffRequest) : Promise<string> {
+        // The check on lastHelper below comes before several awaits, and
+        // lastHelper is only set at the end, so two hand-offs at once (a
+        // double click, or the API and the browser together) both got past
+        // it. This is claimed before anything is awaited.
+        if (SelfStack.handingOff) {
+            throw new SelfStackError("Dockge is already handing an operation on its own stack to a helper container. Try again once Dockge is back.");
+        }
+        SelfStack.handingOff = true;
+        try {
+            return await SelfStack.handOffUnlocked(dataDir, request);
+        } finally {
+            SelfStack.handingOff = false;
+        }
+    }
+
+    /** Set while handOff() is starting a helper */
+    protected static handingOff = false;
+
+    /**
+     * handOff(), once it has the stack to itself.
+     * @param dataDir Dockge's data directory
+     * @param request What to run
+     * @returns The helper container's name
+     */
+    protected static async handOffUnlocked(dataDir : string, request : HandOffRequest) : Promise<string> {
         const self = await SelfStack.getSelfContainer();
 
         if (!self) {

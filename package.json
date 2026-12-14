@@ -1,6 +1,6 @@
 {
     "name": "dockge",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "type": "module",
     "engines": {
         "node": ">= 22.14.0"
@@ -44,7 +44,7 @@
         "croner": "~8.1.2",
         "dayjs": "~1.11.13",
         "dotenv": "~16.3.2",
-        "express": "~4.22.2",
+        "express": "~4.22.3",
         "express-static-gzip": "~2.1.8",
         "http-graceful-shutdown": "~3.1.14",
         "jsonwebtoken": "~9.0.2",
@@ -54,8 +54,8 @@
         "promisify-child-process": "~4.1.2",
         "redbean-node": "~0.3.3",
         "semver": "^7.7.1",
-        "socket.io": "~4.8.1",
-        "socket.io-client": "~4.8.1",
+        "socket.io": "~4.8.4",
+        "socket.io-client": "~4.8.4",
         "timezones-list": "~3.0.3",
         "ts-command-line-args": "~2.5.1",
         "tsx": "~4.19.3",
@@ -63,7 +63,6 @@
         "yaml": "~2.9.0"
     },
     "devDependencies": {
-        "@actions/github": "^6.0.0",
         "@fontsource/jetbrains-mono": "^5.2.5",
         "@fortawesome/fontawesome-svg-core": "6.4.2",
         "@fortawesome/free-regular-svg-icons": "6.4.2",
@@ -77,8 +76,8 @@
         "@types/semver": "^7.7.0",
         "@typescript-eslint/eslint-plugin": "~6.8.0",
         "@typescript-eslint/parser": "~6.8.0",
-        "@vitejs/plugin-vue": "~5.2.3",
-        "@vitest/coverage-v8": "^2.1.9",
+        "@vitejs/plugin-vue": "^6.1.1",
+        "@vitest/coverage-v8": "^5.1.2",
         "@xterm/addon-fit": "0.12.0-beta.301",
         "@xterm/xterm": "6.1.0-beta.304",
         "bootstrap": "5.3.8",
@@ -89,15 +88,15 @@
         "eslint-plugin-jsdoc": "~46.8.2",
         "eslint-plugin-vue": "~9.32.0",
         "prismjs": "~1.30.0",
-        "sass": "~1.68.0",
+        "sass": "~1.77.8",
         "typescript": "~5.2.2",
-        "unplugin-vue-components": "~0.25.2",
-        "vite": "~5.4.15",
+        "unplugin-vue-components": "^32.1.0",
+        "vite": "^7.3.8",
         "vite-plugin-compression": "~0.5.1",
-        "vitest": "^2.1.9",
+        "vitest": "^5.1.2",
         "vue": "~3.5.13",
         "vue-eslint-parser": "~9.3.2",
-        "vue-i18n": "~10.0.6",
+        "vue-i18n": "~11.5.0",
         "vue-prism-editor": "2.0.0-alpha.2",
         "vue-router": "~4.5.0",
         "vue-toastification": "2.0.0-rc.5",
@@ -105,12 +104,15 @@
         "xterm-addon-web-links": "~0.9.0"
     },
     "overrides": {
-        "ws": "^8.21.0",
-        "tar": "^7.5.21",
+        "ws": "^8.23.2",
+        "tar": "^8.1.8",
         "lodash": "^4.18.1",
         "redbean-node": {
             "glob": "^10.5.0",
             "brace-expansion": "^2.1.4"
+        },
+        "@mapbox/node-pre-gyp": {
+            "tar": "^7.5.24"
         }
     }
 }

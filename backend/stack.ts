@@ -34,6 +34,12 @@ import { SELF_HAND_OFF_NOTE, SelfStack, SelfStackError } from "./self-stack";
 import { UpdateHistory, UpdateRun } from "./update-history";
 import { UpdateTrigger } from "../common/types";
 
+/** The most log lines readLogs() reads per container */
+export const MAX_LOG_TAIL = 2000;
+
+/** The most log text readLogs() hands back, in characters; the oldest is cut */
+const MAX_LOG_BYTES = 256 * 1024;
+
 export class Stack {
 
     name: string;
@@ -777,6 +783,29 @@ export class Stack {
         return serviceStats;
     }
 
+    /**
+     * Whether a service's container exited because it was done, rather than
+     * because it failed or was stopped: it exited with code 0, and it is not
+     * a service that is meant to keep running (restart: always or
+     * unless-stopped), which would only exit cleanly when stopped by hand.
+     * @param serviceName The service
+     * @param status Its status as docker compose ps gives it, e.g. "Exited (0) 2 minutes ago"
+     */
+    protected exitedOnPurpose(serviceName : string, status : string | undefined) : boolean {
+        if (!status || !/^Exited \(0\)/.test(status)) {
+            return false;
+        }
+
+        const service = this.composeDocument.services.getService(serviceName);
+        if (!service.exists) {
+            return false;
+        }
+
+        const restart = String(service.get("restart", "", true) ?? "");
+        const condition = String(service.get("deploy", {}, true)?.restart_policy?.condition ?? "");
+        return restart !== "always" && restart !== "unless-stopped" && condition !== "any";
+    }
+
     async updateData() {
         const services = new Map<string, ServiceData>();
         const composeDocument = this.composeDocument;
@@ -787,10 +816,17 @@ export class Stack {
         const oldServices = new Map(this._services);
 
         try {
-            const res = await childProcessAsync.spawn("docker", [ "compose", "ps", "--all", "--format", "json" ], {
-                cwd: this.path,
-                encoding: "utf-8",
-            });
+            // A stack Dockge does not manage has no directory under the stacks
+            // directory to run in, which made every refresh fail with ENOENT:
+            // compose can list its containers by project name alone
+            const res = this.isManagedByDockge
+                ? await childProcessAsync.spawn("docker", [ "compose", "ps", "--all", "--format", "json" ], {
+                    cwd: this.path,
+                    encoding: "utf-8",
+                })
+                : await childProcessAsync.spawn("docker", [ "compose", "-p", this.name, "ps", "--all", "--format", "json" ], {
+                    encoding: "utf-8",
+                });
 
             // No output means the stack has no containers at all, which is a
             // result like any other: returning here instead would leave the
@@ -803,6 +839,7 @@ export class Stack {
             let exitedCount = 0;
             let ignoredExitedCount = 0;
             let createdCount = 0;
+            let completedCount = 0;
             this._unhealthy = false;
             this._recreateNecessary = false;
             this._imageUpdatesAvailable = false;
@@ -889,22 +926,30 @@ export class Stack {
                     );
 
                     const ignoreState = composeServiceLabels.isTrue(LABEL_STATUS_IGNORE);
-                    if (serviceInfo.State === "running") {
+                    const state = serviceInfo.State;
+                    if (state === "running" || state === "paused") {
                         if (!ignoreState) {
                             runningCount++;
                         } else {
                             ignoredRunningCount++;
                         }
-                    } else if (serviceInfo.State == "exited") {
+                    } else if (state === "exited" && this.exitedOnPurpose(serviceInfo.Service, serviceInfo.Status)) {
+                        // An init or one-shot container that did its job: the
+                        // stack is not half down because of it
+                        completedCount++;
+                    } else if (state === "exited" || state === "restarting" || state === "dead") {
+                        // A container stuck restarting is as down as an exited
+                        // one, and reading it as "unknown" would also make an
+                        // update skip bringing the stack back up
                         if (!ignoreState) {
                             exitedCount++;
                         } else {
                             ignoredExitedCount++;
                         }
-                    } else if (serviceInfo.State === "created") {
+                    } else if (state === "created") {
                         createdCount++;
-                    } else {
-                        log.warn("updateStackData", "Unexpected service state '" + serviceInfo.State + "'");
+                    } else if (state !== "removing") {
+                        log.warn("updateStackData", "Unexpected service state '" + state + "'");
                     }
 
                     if (serviceInfo.Health === "unhealthy") {
@@ -925,6 +970,9 @@ export class Stack {
                 this._status = EXITED;
             } else if (createdCount > 0) {
                 this._status = CREATED_STACK;
+            } else if (completedCount > 0) {
+                // Nothing but one-shot containers, all finished
+                this._status = EXITED;
             } else {
                 this._status = UNKNOWN;
             }
@@ -1009,6 +1057,12 @@ export class Stack {
                 // Check for state changes
                 if (oldServiceData.state !== newServiceData.state) {
                     if (oldServiceData.state === "running" && newServiceData.state === "exited") {
+                        // A one-shot container finishing, or a service that
+                        // asked for its state to be ignored, is not news
+                        if (this.exitedOnPurpose(serviceName, newServiceData.status)
+                            || this.composeDocument.services.getService(serviceName).labels.isTrue(LABEL_STATUS_IGNORE)) {
+                            continue;
+                        }
                         await Stack.notificationManager.notifyServiceChange(
                             this.name,
                             serviceName,
@@ -1283,6 +1337,16 @@ export class Stack {
      * @returns The resolved, validated absolute stack directory
      */
     static resolveStackDir(server: DockgeServer, stackName: string) : string {
+        // One directory name, nothing else. "./dockge", "dockge/." or
+        // "web/data" stay inside stacksDir, so the checks below let them
+        // through, but each names a stack under a second spelling: one that
+        // the self-stack guard, the locks and the cache, all keyed by name, do
+        // not recognise, and that delete would remove a subfolder through.
+        if (typeof stackName !== "string" || stackName === "" || stackName === "." || stackName === ".."
+            || stackName.includes("/") || stackName.includes("\\") || stackName.includes("\0")) {
+            throw new ValidationError("Invalid stack name");
+        }
+
         // realpath, not just path.resolve: resolving lexically only rules out
         // "..", and says nothing about a symlink. An entry inside stacksDir
         // pointing somewhere else would pass a lexical check and then be written
@@ -1721,6 +1785,63 @@ export class Stack {
         }
     }
 
+    /**
+     * The stack's recent log lines, as text: for the REST API and MCP, which
+     * have no terminal to stream them to.
+     * @param options What to read
+     * @param options.service One service, or all of them when left out
+     * @param options.tail How many lines per container, up to MAX_LOG_TAIL
+     * @param options.since Only lines since then: a duration such as "30m" or a timestamp
+     * @param options.timestamps Prefix each line with its time
+     * @returns The lines, without colour codes, and whether they were cut short
+     */
+    async readLogs(options : { service? : string, tail? : number, since? : string, timestamps? : boolean } = {}) : Promise<{ logs : string, truncated : boolean }> {
+        const tail = Math.min(Math.max(Math.floor(options.tail ?? 100), 1), MAX_LOG_TAIL);
+        const args = this.isManagedByDockge ? [ "compose" ] : [ "compose", "-p", this.name ];
+        args.push("logs", "--no-color", "--no-log-prefix", "--tail", String(tail));
+
+        if (options.service === undefined || options.service === "") {
+            // Several containers: keep the prefix that says which one wrote a line
+            args.splice(args.indexOf("--no-log-prefix"), 1);
+        }
+        if (options.timestamps) {
+            args.push("--timestamps");
+        }
+        if (options.since !== undefined && options.since !== "") {
+            if (!/^[0-9A-Za-z:.+-]{1,40}$/.test(options.since)) {
+                throw new ValidationError("since must be a duration such as 30m, or a timestamp");
+            }
+            args.push("--since", options.since);
+        }
+        if (options.service !== undefined && options.service !== "") {
+            if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(options.service)) {
+                throw new ValidationError("Invalid service name");
+            }
+            // "--" so a service name is never read as an option
+            args.push("--", options.service);
+        }
+
+        const res = await childProcessAsync.spawn("docker", args, {
+            ...(this.isManagedByDockge ? { cwd: this.path } : {}),
+            encoding: "utf-8",
+            maxBuffer: MAX_LOG_BYTES * 4,
+        });
+
+        let logs = res.stdout?.toString() ?? "";
+        let truncated = false;
+        if (logs.length > MAX_LOG_BYTES) {
+            // Keep the end: the newest lines are the ones asked about
+            logs = logs.slice(logs.length - MAX_LOG_BYTES);
+            logs = logs.slice(logs.indexOf("\n") + 1);
+            truncated = true;
+        }
+
+        return {
+            logs,
+            truncated,
+        };
+    }
+
     async joinCombinedTerminal(socket: DockgeSocket) {
         const terminalName = getCombinedTerminalName(socket.endpoint, this.name);
         const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", [ "compose", "logs", "-f", "--tail", "100" ], this.path);
@@ -1761,3 +1882,4 @@ export class Stack {
         terminal.start();
     }
 }
+

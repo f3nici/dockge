@@ -106,3 +106,19 @@ export function basePathFromURL(url : string) : string {
         return "";
     }
 }
+
+/**
+ * Where to open a socket.io connection to another Dockge, and with what path.
+ *
+ * socket.io-client reads the path of the URL it is given as a namespace, so
+ * connecting to https://host/dockge would ask for the namespace "/dockge" and
+ * be refused. It is given the origin, and the base path goes in `path`.
+ * @param url The other Dockge's URL, as entered for an agent
+ * @returns The origin to connect to and the socket.io path under it
+ */
+export function socketIOTarget(url : string) : { origin : string, path : string } {
+    return {
+        origin: new URL(url).origin,
+        path: socketIOPath(basePathFromURL(url)),
+    };
+}

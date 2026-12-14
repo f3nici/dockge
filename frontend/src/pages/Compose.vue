@@ -453,9 +453,11 @@ import "prismjs/components/prism-yaml";
 import "prismjs/themes/prism-tomorrow.css";
 import "vue-prism-editor/dist/prismeditor.min.css";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { parse as parseYAML } from "yaml";
 import {
     COMBINED_TERMINAL_COLS,
     COMBINED_TERMINAL_ROWS,
+    DEFAULT_COMPOSE_OVERRIDE_FILE_NAME,
     getCombinedTerminalName,
     getComposeTerminalName,
     UNKNOWN
@@ -628,12 +630,13 @@ export default defineComponent({
          *
          * An agent from before this existed simply leaves the field out, which
          * is how the editor knows not to offer something the other end cannot
-         * save. New stacks are left out too: there is no directory to write an
-         * override into until the stack itself has been saved.
+         * save. A new stack gets the editor too; whether its agent can take
+         * the file is found out once the stack has been saved, see
+         * withComposeOverrideSaved().
          * @returns {boolean} true when the override editor should be shown
          */
         supportsComposeOverride() {
-            return !this.isAdd && typeof this.stack.composeOverrideFileName === "string";
+            return typeof this.stack.composeOverrideFileName === "string";
         },
 
         /**
@@ -889,6 +892,8 @@ export default defineComponent({
                 autoUpdate: null,
                 composeYAML: composeYAML,
                 composeENV: composeENV,
+                composeOverrideFileName: DEFAULT_COMPOSE_OVERRIDE_FILE_NAME,
+                composeOverrideYAML: "",
                 isManagedByDockge: true,
                 composeFileName: "",
                 endpoint: "",
@@ -1110,8 +1115,8 @@ export default defineComponent({
 
             // Ahead of the deploy: docker compose merges the override file as it
             // brings the stack up, so it has to be on disk by then
-            this.withComposeOverrideSaved(() => {
-                this.$root.emitAgent(this.stack.endpoint, "deployStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd, (res) => {
+            this.withComposeOverrideSaved((isAdd) => {
+                this.$root.emitAgent(this.stack.endpoint, "deployStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, (res) => {
                     this.stopComposeAction();
                     this.$root.toastRes(res);
 
@@ -1126,8 +1131,8 @@ export default defineComponent({
         saveStack() {
             this.processing = true;
 
-            this.withComposeOverrideSaved(() => {
-                this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd, (res) => {
+            this.withComposeOverrideSaved((isAdd) => {
+                this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, (res) => {
                     this.processing = false;
                     this.$root.toastRes(res);
 
@@ -1148,24 +1153,94 @@ export default defineComponent({
          * Its own event rather than another argument to saveStack, whose
          * callback is positional and so could not take one without breaking
          * agents that have not been upgraded.
-         * @param {Function} next Called once the override is stored
+         *
+         * A new stack has no folder to write the file into yet, so when it
+         * has an override the stack is saved first, and the save or deploy
+         * that follows is of a stack that now exists.
+         * @param {Function} next Called once the override is stored, with
+         * whether the stack still has to be created
          * @param {Function} onError Called instead when it could not be
          * @returns {void}
          */
         withComposeOverrideSaved(next, onError) {
             if (!this.supportsComposeOverride) {
-                next();
+                next(this.isAdd);
                 return;
             }
 
-            this.$root.emitAgent(this.stack.endpoint, "saveStackOverride", this.stack.name, this.stack.composeOverrideYAML ?? "", (res) => {
+            const override = this.stack.composeOverrideYAML ?? "";
+
+            if (this.isAdd) {
+                if (!override.trim()) {
+                    next(true);
+                    return;
+                }
+                this.createWithOverride(override, () => next(false), onError);
+                return;
+            }
+
+            this.$root.emitAgent(this.stack.endpoint, "saveStackOverride", this.stack.name, override, (res) => {
                 if (!res.ok) {
                     this.$root.toastRes(res);
                     onError();
                     return;
                 }
 
-                next();
+                next(false);
+            });
+        },
+
+        /**
+         * Save a new stack, then write its override file next to it.
+         *
+         * Agents from before compose override files existed have no event to
+         * write one with, and would never answer it. The stack as they send
+         * it back leaves out its override file's name, so that is asked first,
+         * and such an agent gets the stack without the override.
+         * @param {string} override The override file's contents
+         * @param {Function} next Called once both are stored
+         * @param {Function} onError Called instead when either could not be
+         * @returns {void}
+         */
+        createWithOverride(override, next, onError) {
+            // Checked before anything is written, so a typo does not leave a
+            // half-created stack behind
+            try {
+                parseYAML(override);
+            } catch (e) {
+                this.$root.toastError(`${this.stack.composeOverrideFileName}: ${e.message}`);
+                onError();
+                return;
+            }
+
+            const endpoint = this.stack.endpoint;
+            const name = this.stack.name;
+
+            this.$root.emitAgent(endpoint, "saveStack", name, this.stack.composeYAML, this.stack.composeENV, true, (saved) => {
+                if (!saved.ok) {
+                    this.$root.toastRes(saved);
+                    onError();
+                    return;
+                }
+
+                this.$root.emitAgent(endpoint, "getStack", name, (res) => {
+                    if (!res.ok || typeof res.stack?.composeOverrideFileName !== "string") {
+                        if (res.ok) {
+                            this.$root.toastError(this.$t("composeOverrideUnsupported"));
+                        }
+                        next();
+                        return;
+                    }
+
+                    this.$root.emitAgent(endpoint, "saveStackOverride", name, override, (written) => {
+                        if (!written.ok) {
+                            this.$root.toastRes(written);
+                            onError();
+                            return;
+                        }
+                        next();
+                    });
+                });
             });
         },
 
@@ -1295,9 +1370,17 @@ export default defineComponent({
          */
         applyDefaultComposeTemplate() {
             this.$root.getSocket().emit("getSettings", (res) => {
-                const configured = res?.data?.defaultComposeTemplate;
+                if (!res?.ok || !this.isAdd) {
+                    return;
+                }
 
-                if (!res?.ok || !configured || !this.isAdd) {
+                const configuredOverride = res.data?.defaultComposeOverrideTemplate;
+                if (configuredOverride && !this.stack.composeOverrideYAML) {
+                    this.stack.composeOverrideYAML = configuredOverride;
+                }
+
+                const configured = res.data?.defaultComposeTemplate;
+                if (!configured) {
                     return;
                 }
 

@@ -3,12 +3,19 @@ name: Build and Push Docker Image
 run-name: >-
   ${{ github.event_name == 'push'
       && format('beta ({0})', github.sha)
+      || github.event_name == 'release'
+      && format('release {0}', github.event.release.tag_name)
       || format('{0}{1}', inputs.tag, inputs.latest && ' + latest' || '') }}
 
 on:
   push:
     branches:
       - master
+  # Publishing a release on GitHub builds its tag, and :latest unless it is
+  # marked as a pre-release
+  release:
+    types:
+      - published
   workflow_dispatch:
     inputs:
       tag:
@@ -22,13 +29,13 @@ on:
         default: false
 
 # Only one beta build runs at a time: a newer merge to master supersedes an
-# in-flight one, the same way CI cancels superseded runs. Manual release builds
-# get a group to themselves so they are never cancelled by anything.
+# in-flight one, the same way CI cancels superseded runs. Release and manual
+# builds get a group to themselves so they are never cancelled by anything.
 concurrency:
   group: >-
     docker-image-${{ github.event_name == 'push'
     && 'beta'
-    || format('dispatch-{0}', github.run_id) }}
+    || format('{0}-{1}', github.event_name, github.run_id) }}
   cancel-in-progress: true
 
 env:
@@ -48,12 +55,25 @@ jobs:
         EVENT_NAME: ${{ github.event_name }}
         TAG: ${{ inputs.tag }}
         PUSH_LATEST: ${{ inputs.latest }}
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+        PRERELEASE: ${{ github.event.release.prerelease }}
       run: |
         set -euo pipefail
         if [ "$EVENT_NAME" = "push" ]; then
           # Every merge to master republishes the beta channel. The sha tag is
           # immutable, so a bad beta can be pinned back without a rebuild.
           TAGS="beta beta-${GITHUB_SHA::7}"
+        elif [ "$EVENT_NAME" = "release" ]; then
+          # A Docker tag allows letters, digits, _ . and -, so a release tag
+          # outside that is refused rather than pushed somewhere unexpected
+          if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'; then
+            echo "Release tag '$RELEASE_TAG' is not a valid Docker tag" >&2
+            exit 1
+          fi
+          TAGS="$RELEASE_TAG"
+          if [ "$PRERELEASE" != "true" ]; then
+            TAGS="$TAGS latest"
+          fi
         else
           TAGS="$TAG"
           if [ "$PUSH_LATEST" = "true" ]; then

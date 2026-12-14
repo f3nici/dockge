@@ -1,9 +1,10 @@
 import { SocketHandler } from "../socket-handler.js";
 import { DockgeServer } from "../dockge-server";
-import { callbackError, callbackResult, checkLogin, DockgeSocket, doubleCheckPassword } from "../util-server";
+import { callbackError, callbackResult, checkLogin, DockgeSocket, doubleCheckPassword, ValidationError } from "../util-server";
 import { ApiKeys } from "../api-keys";
 import { Settings } from "../settings";
 import { log } from "../log";
+import { mcpEnabled, mcpForcedByEnv } from "../routers/mcp-router";
 
 /**
  * Settings → API: the keys the REST API accepts.
@@ -20,6 +21,9 @@ export class ApiKeySocketHandler extends SocketHandler {
                     keys: await ApiKeys.list(),
                     // Set in the environment, so it can be mentioned but not managed
                     envKey: !!process.env.DOCKGE_API_KEY,
+                    mcpEnabled: await mcpEnabled(),
+                    // DOCKGE_MCP_ENABLED turns it on whatever the setting says
+                    mcpForcedByEnv: mcpForcedByEnv(),
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);
@@ -44,6 +48,26 @@ export class ApiKeySocketHandler extends SocketHandler {
                     ok: true,
                     key,
                     info,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        socket.on("setMcpEnabled", async (enabled : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (typeof enabled !== "boolean") {
+                    throw new ValidationError("enabled must be a boolean");
+                }
+
+                await Settings.set("mcpEnabled", enabled);
+                log.info("mcp", `MCP server turned ${enabled ? "on" : "off"}`);
+
+                callbackResult({
+                    ok: true,
+                    mcpEnabled: await mcpEnabled(),
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);
