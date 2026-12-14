@@ -34,6 +34,12 @@ import { SELF_HAND_OFF_NOTE, SelfStack, SelfStackError } from "./self-stack";
 import { UpdateHistory, UpdateRun } from "./update-history";
 import { UpdateTrigger } from "../common/types";
 
+/** The most log lines readLogs() reads per container */
+export const MAX_LOG_TAIL = 2000;
+
+/** The most log text readLogs() hands back, in characters; the oldest is cut */
+const MAX_LOG_BYTES = 256 * 1024;
+
 export class Stack {
 
     name: string;
@@ -1779,6 +1785,63 @@ export class Stack {
         }
     }
 
+    /**
+     * The stack's recent log lines, as text: for the REST API and MCP, which
+     * have no terminal to stream them to.
+     * @param options What to read
+     * @param options.service One service, or all of them when left out
+     * @param options.tail How many lines per container, up to MAX_LOG_TAIL
+     * @param options.since Only lines since then: a duration such as "30m" or a timestamp
+     * @param options.timestamps Prefix each line with its time
+     * @returns The lines, without colour codes, and whether they were cut short
+     */
+    async readLogs(options : { service? : string, tail? : number, since? : string, timestamps? : boolean } = {}) : Promise<{ logs : string, truncated : boolean }> {
+        const tail = Math.min(Math.max(Math.floor(options.tail ?? 100), 1), MAX_LOG_TAIL);
+        const args = this.isManagedByDockge ? [ "compose" ] : [ "compose", "-p", this.name ];
+        args.push("logs", "--no-color", "--no-log-prefix", "--tail", String(tail));
+
+        if (options.service === undefined || options.service === "") {
+            // Several containers: keep the prefix that says which one wrote a line
+            args.splice(args.indexOf("--no-log-prefix"), 1);
+        }
+        if (options.timestamps) {
+            args.push("--timestamps");
+        }
+        if (options.since !== undefined && options.since !== "") {
+            if (!/^[0-9A-Za-z:.+-]{1,40}$/.test(options.since)) {
+                throw new ValidationError("since must be a duration such as 30m, or a timestamp");
+            }
+            args.push("--since", options.since);
+        }
+        if (options.service !== undefined && options.service !== "") {
+            if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(options.service)) {
+                throw new ValidationError("Invalid service name");
+            }
+            // "--" so a service name is never read as an option
+            args.push("--", options.service);
+        }
+
+        const res = await childProcessAsync.spawn("docker", args, {
+            ...(this.isManagedByDockge ? { cwd: this.path } : {}),
+            encoding: "utf-8",
+            maxBuffer: MAX_LOG_BYTES * 4,
+        });
+
+        let logs = res.stdout?.toString() ?? "";
+        let truncated = false;
+        if (logs.length > MAX_LOG_BYTES) {
+            // Keep the end: the newest lines are the ones asked about
+            logs = logs.slice(logs.length - MAX_LOG_BYTES);
+            logs = logs.slice(logs.indexOf("\n") + 1);
+            truncated = true;
+        }
+
+        return {
+            logs,
+            truncated,
+        };
+    }
+
     async joinCombinedTerminal(socket: DockgeSocket) {
         const terminalName = getCombinedTerminalName(socket.endpoint, this.name);
         const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", [ "compose", "logs", "-f", "--tail", "100" ], this.path);
@@ -1819,3 +1882,4 @@ export class Stack {
         terminal.start();
     }
 }
+

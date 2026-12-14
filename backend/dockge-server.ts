@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { MainRouter } from "./routers/main-router";
 import { ApiRouter } from "./routers/api-router";
+import { McpRouter } from "./routers/mcp-router";
 import { basePathHref, injectBaseHref, normalizeBasePath, socketIOPath } from "../common/base-path";
 import * as fs from "node:fs";
 import { PackageJson } from "type-fest";
@@ -62,6 +63,7 @@ export class DockgeServer {
      */
     routerList : Router[] = [
         new ApiRouter(),
+        new McpRouter(),
         new MainRouter(),
     ];
 
