@@ -8,7 +8,7 @@ vi.mock("redbean-node", () => ({
 }));
 
 import { handleMcpBody, handleMcpMessage, MCP_PROTOCOL_VERSIONS, McpContext, McpTool, negotiateVersion, requiredString } from "../backend/mcp";
-import { originAllowed } from "../backend/routers/mcp-router";
+import { mcpForcedByEnv, originAllowed } from "../backend/routers/mcp-router";
 import { ApiError } from "../backend/api-views";
 import { Request } from "express";
 
@@ -312,6 +312,32 @@ describe("MCP origin check", () => {
             }))).toBe(true);
         } finally {
             delete process.env.DOCKGE_MCP_ALLOWED_ORIGINS;
+        }
+    });
+});
+
+describe("DOCKGE_MCP_ENABLED", () => {
+    it("turns the MCP server on for true, 1 and yes, in any case", () => {
+        try {
+            for (const value of [ "true", "TRUE", " 1 ", "yes" ]) {
+                process.env.DOCKGE_MCP_ENABLED = value;
+                expect(mcpForcedByEnv()).toBe(true);
+            }
+        } finally {
+            delete process.env.DOCKGE_MCP_ENABLED;
+        }
+    });
+
+    it("leaves it to the setting when unset or anything else", () => {
+        delete process.env.DOCKGE_MCP_ENABLED;
+        expect(mcpForcedByEnv()).toBe(false);
+        try {
+            for (const value of [ "", "false", "0", "no", "on-ish" ]) {
+                process.env.DOCKGE_MCP_ENABLED = value;
+                expect(mcpForcedByEnv()).toBe(false);
+            }
+        } finally {
+            delete process.env.DOCKGE_MCP_ENABLED;
         }
     });
 });
