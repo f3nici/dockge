@@ -48,7 +48,7 @@ RUN npm run build:frontend
 # Healthcheck Binary
 # Cross-compiled on the build platform
 ############################################
-FROM --platform=$BUILDPLATFORM golang:1.21.4-bookworm AS build_healthcheck
+FROM --platform=$BUILDPLATFORM golang:1.25-bookworm AS build_healthcheck
 WORKDIR /app
 ARG TARGETOS
 ARG TARGETARCH

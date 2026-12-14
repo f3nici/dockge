@@ -73,7 +73,13 @@ export class ComposeDocument {
         if (composeYAML) {
             const mainDoc = this.parseYAML(composeYAML);
 
-            const envsubstData = composeENV ? this.parseYAML(envsubstYAML(composeYAML, dotenv.parse(composeENV))).data : mainDoc.data;
+            // Substituted even without a .env, so ${VAR:-default} resolves to the
+            // default the way compose resolves it. A file with nothing to
+            // substitute and no .env keeps one object for both views, which the
+            // GUI editor relies on to read back what it has just set.
+            const envsubstData = composeENV || composeYAML.includes("$")
+                ? this.parseYAML(envsubstYAML(composeYAML, composeENV ? dotenv.parse(composeENV) : {})).data
+                : mainDoc.data;
 
             this.doc = mainDoc.doc;
             this.composeData = {
@@ -690,39 +696,28 @@ function envsubst(string : string, variables : LooseObject) : string {
  */
 function envsubstYAML(content : string, env : DotenvParseOutput) : string {
     const doc = parseDocument(content, YAML_OPTIONS);
-    if (doc.contents) {
-        // @ts-ignore
-        for (const item of doc.contents.items) {
-            traverseYAML(item, env);
-        }
-    }
+    substituteNode(doc.contents, env);
     return doc.toString();
 }
 
 /**
- * Used for envsubstYAML(...)
- * @param pair
- * @param env
+ * Used for envsubstYAML(...): replace the variables in every value under a
+ * node, however deeply it is nested. Keys are left alone, as compose does.
+ *
+ * Walks sequences of mappings too, so long-syntax entries such as
+ * `ports: [{ published: ${PORT} }]` are substituted like everything else.
+ * @param node The node
+ * @param env Environment variables
  */
-function traverseYAML(pair : Pair, env : DotenvParseOutput) : void {
-    // @ts-ignore
-    if (pair.value && pair.value.items) {
-        // @ts-ignore
-        for (const item of pair.value.items) {
-            if (item instanceof Pair) {
-                traverseYAML(item, env);
-            } else if (item instanceof Scalar) {
-                let value = item.value as unknown;
-
-                if (typeof(value) === "string") {
-                    item.value = envsubst(value, env);
-                }
-            }
+function substituteNode(node : unknown, env : DotenvParseOutput) : void {
+    if (node instanceof Pair) {
+        substituteNode(node.value, env);
+    } else if (isMap(node) || isSeq(node)) {
+        for (const item of node.items) {
+            substituteNode(item, env);
         }
-    // @ts-ignore
-    } else if (pair.value && typeof(pair.value.value) === "string") {
-        // @ts-ignore
-        pair.value.value = envsubst(pair.value.value, env);
+    } else if (isScalar(node) && typeof node.value === "string") {
+        node.value = envsubst(node.value, env);
     }
 }
 

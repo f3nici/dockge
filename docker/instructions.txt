@@ -1,4 +1,4 @@
-docker pull golang:1.21.4-bookworm
+docker pull golang:1.25-bookworm
 
 # 1. Build the base image first
 docker build -f docker/Base.Dockerfile -t louislam/dockge:base .

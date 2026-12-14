@@ -354,6 +354,43 @@ export function normalizeStackName(name : string) : string {
 }
 
 /**
+ * A ports: entry in the short "[host_ip:]published:target[/protocol]" form.
+ *
+ * Compose also takes a bare number (`- 3000`) and the long syntax
+ * (`- { target: 80, published: 8080 }`), which would otherwise have no
+ * .split() and break the container card.
+ * @param input An entry of a service's ports:
+ * @returns The entry as a short-syntax string
+ */
+export function dockerPortString(input : unknown) : string {
+    if (typeof input === "string") {
+        return input;
+    }
+    if (typeof input === "number") {
+        return String(input);
+    }
+    if (input && typeof input === "object") {
+        const entry = input as Record<string, unknown>;
+        const target = entry.target;
+        if (target === undefined || target === null || target === "") {
+            return "";
+        }
+        let short = String(target);
+        if (entry.published !== undefined && entry.published !== null && entry.published !== "") {
+            short = String(entry.published) + ":" + short;
+            if (typeof entry.host_ip === "string" && entry.host_ip !== "") {
+                short = entry.host_ip + ":" + short;
+            }
+        }
+        if (typeof entry.protocol === "string" && entry.protocol !== "") {
+            short += "/" + entry.protocol;
+        }
+        return short;
+    }
+    return "";
+}
+
+/**
  * Possible Inputs:
  * ports:
  *   - "3000"
@@ -368,11 +405,11 @@ export function normalizeStackName(name : string) : string {
  * @param input
  * @param hostname
  */
-export function parseDockerPort(input : string, hostname : string) {
+export function parseDockerPort(input : unknown, hostname : string) {
     let port;
     let display;
 
-    const parts = input.split("/");
+    const parts = dockerPortString(input).split("/");
     const part1 = parts[0];
     let protocol = parts[1] || "tcp";
 

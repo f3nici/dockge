@@ -48,9 +48,21 @@ describe("assertValidNtfyServerUrl", () => {
 describe("normalizeNotificationSettings", () => {
     describe("secrets", () => {
         it("keeps the stored token when the payload leaves it out", () => {
-            const result = normalizeNotificationSettings(minimal, stored);
+            const result = normalizeNotificationSettings({ ...minimal,
+                ntfyServerUrl: "https://ntfy.example.com/" }, stored);
             expect(result.ntfyToken).toBe("tk_stored");
             expect(result.ntfyPassword).toBe("stored-password");
+        });
+
+        it("does not carry the stored secrets over to another server", () => {
+            const result = normalizeNotificationSettings({ ...minimal,
+                ntfyServerUrl: "http://elsewhere.example.com" }, stored);
+            expect(result.ntfyToken).toBe("");
+            expect(result.ntfyPassword).toBe("");
+
+            const sameHostOtherScheme = normalizeNotificationSettings({ ...minimal,
+                ntfyServerUrl: "http://ntfy.example.com" }, stored);
+            expect(sameHostOtherScheme.ntfyToken).toBe("");
         });
 
         it("replaces a secret the payload carries", () => {

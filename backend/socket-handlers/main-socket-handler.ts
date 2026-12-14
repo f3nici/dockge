@@ -46,6 +46,12 @@ const GENERAL_SETTING_KEYS = new Set([
     "defaultComposeTemplate",
 ]);
 
+/**
+ * Set while a setup is creating the first user. Module level, since each
+ * connection gets a handler of its own.
+ */
+let setupInProgress = false;
+
 export class MainSocketHandler extends SocketHandler {
     create(socket : DockgeSocket, server : DockgeServer) {
 
@@ -72,16 +78,27 @@ export class MainSocketHandler extends SocketHandler {
                     throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
                 }
 
-                if ((await R.knex("user").count("id as count").first()).count !== 0) {
+                // Claimed before anything is awaited: two setups sent at once
+                // would otherwise both count no users, and both create one
+                if (setupInProgress) {
                     throw new Error("Dockge has been initialized. If you want to run setup again, please delete the database.");
                 }
+                setupInProgress = true;
 
-                const user = R.dispense("user");
-                user.username = username.trim();
-                user.password = await generatePasswordHash(password);
-                await R.store(user);
+                try {
+                    if ((await R.knex("user").count("id as count").first()).count !== 0) {
+                        throw new Error("Dockge has been initialized. If you want to run setup again, please delete the database.");
+                    }
 
-                server.needSetup = false;
+                    const user = R.dispense("user");
+                    user.username = username.trim();
+                    user.password = await generatePasswordHash(password);
+                    await R.store(user);
+
+                    server.needSetup = false;
+                } finally {
+                    setupInProgress = false;
+                }
 
                 callback({
                     ok: true,

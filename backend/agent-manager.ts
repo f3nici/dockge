@@ -7,7 +7,10 @@ import semver from "semver";
 import { R } from "redbean-node";
 import dayjs, { Dayjs } from "dayjs";
 import { AgentData } from "../common/types";
-import { basePathFromURL, socketIOPath } from "../common/base-path";
+import { socketIOTarget } from "../common/base-path";
+
+/** How long testing an agent waits for it to answer the login */
+const AGENT_TEST_TIMEOUT = 20 * 1000;
 
 /**
  * Dockge Instance Manager
@@ -72,18 +75,28 @@ export class AgentManager {
                 return;
             }
 
-            let client = io(url, {
+            const target = socketIOTarget(url);
+            let client = io(target.origin, {
+                path: target.path,
                 reconnection: false,
                 extraHeaders: {
                     endpoint,
                 }
             });
 
+            // An instance that accepts the connection but never answers the
+            // login would otherwise hold this promise, and the socket, for good
+            const timeout = setTimeout(() => {
+                reject(new Error("The Dockge instance did not answer"));
+                client.disconnect();
+            }, AGENT_TEST_TIMEOUT);
+
             client.on("connect", () => {
                 client.emit("login", {
                     username: username,
                     password: password,
                 }, (res : LooseObject) => {
+                    clearTimeout(timeout);
                     if (res.ok) {
                         resolve();
                     } else {
@@ -94,6 +107,7 @@ export class AgentManager {
             });
 
             client.on("connect_error", (err) => {
+                clearTimeout(timeout);
                 if (err.message === "xhr poll error") {
                     reject(new Error("Unable to connect to the Dockge instance"));
                 } else {
@@ -186,10 +200,11 @@ export class AgentManager {
         }
 
         log.info("agent-manager", "Connecting to the socket server: " + endpoint);
-        let client = io(url, {
-            // An agent may itself be served under a base path, in which case
-            // its socket.io lives under that prefix rather than at the root
-            path: socketIOPath(basePathFromURL(url)),
+        // An agent may itself be served under a base path, in which case its
+        // socket.io lives under that prefix rather than at the root
+        const target = socketIOTarget(url);
+        let client = io(target.origin, {
+            path: target.path,
             extraHeaders: {
                 endpoint,
                 ...(this.origin ? { "dockge-origin": this.origin } : {}),
