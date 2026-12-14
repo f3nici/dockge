@@ -49,6 +49,7 @@ declare module 'vue' {
     StackList: typeof import('./src/components/StackList.vue')['default']
     StackListItem: typeof import('./src/components/StackListItem.vue')['default']
     Terminal: typeof import('./src/components/Terminal.vue')['default']
+    Trash: typeof import('./src/components/settings/Trash.vue')['default']
     Uptime: typeof import('./src/components/Uptime.vue')['default']
   }
   export interface GlobalDirectives {

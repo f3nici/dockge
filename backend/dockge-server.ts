@@ -31,6 +31,7 @@ import path from "path";
 import { TerminalSocketHandler } from "./agent-socket-handlers/terminal-socket-handler";
 import { Stack } from "./stack";
 import { Cron } from "croner";
+import { Trash } from "./trash";
 import gracefulShutdown from "http-graceful-shutdown";
 import User from "./models/user";
 import childProcessAsync from "promisify-child-process";
@@ -541,6 +542,13 @@ export class DockgeServer {
                 this.sendScheduleStatus();
             });
 
+            // Empty the trash of stacks kept past the retention period, once now
+            // and then every hour
+            this.purgeTrash();
+            Cron("0 0 * * * *", {
+                protect: true,
+            }, () => this.purgeTrash());
+
             // When a new Dockge version is detected, push info to all connected clients
             checkVersion.onUpdateFound = () => {
                 for (const rawSocket of this.io.sockets.sockets.values()) {
@@ -807,6 +815,21 @@ export class DockgeServer {
      * Send stack list to all connected sockets
      * @param useCache
      */
+    /**
+     * Remove what has been in the trash longer than the retention period.
+     * A failure is only logged: the next run tries again.
+     */
+    async purgeTrash() {
+        try {
+            const removed = await new Trash(this.stacksDir).purgeExpired(await Trash.retentionDays());
+            for (const id of removed) {
+                log.info("trash", `Removed ${id} from the trash for good`);
+            }
+        } catch (e) {
+            log.warn("trash", `Could not empty the trash: ${e}`);
+        }
+    }
+
     async sendStackList(useCache = false) {
         let socketList = this.io.sockets.sockets.values();
 

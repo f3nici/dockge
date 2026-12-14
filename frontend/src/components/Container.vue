@@ -81,6 +81,31 @@
                     {{ service.status }}
                 </div>
             </div>
+            <div v-if="started && imageVersion" class="image-version mb-2">
+                <span v-if="imageVersion.version" class="me-2" :title="imageVersion.versionLabel">
+                    {{ $t("imageVersion", { version: imageVersion.version }) }}
+                </span>
+                <span v-else class="me-2">{{ $t("imageVersionUnknown") }}</span>
+                <button
+                    v-if="!tagMatch && imageVersion.digests.length > 0"
+                    type="button"
+                    class="btn btn-sm btn-link p-0 align-baseline"
+                    :disabled="findingTags"
+                    @click="findImageTags"
+                >
+                    <font-awesome-icon v-if="findingTags" icon="spinner" spin class="me-1" />
+                    {{ $t("imageFindTags") }}
+                </button>
+                <div v-if="tagMatch" class="form-text mt-0">
+                    <template v-if="!tagMatch.available">{{ $t("imageTagsUnavailable") }}</template>
+                    <template v-else-if="tagMatch.tags.length > 0">
+                        {{ $t("imageTagsMatching", { tags: tagMatch.tags.join(", ") }) }}
+                    </template>
+                    <template v-else>
+                        {{ $t("imageTagsNoMatch", { checked: tagMatch.checked, total: tagMatch.total }) }}
+                    </template>
+                </div>
+            </div>
         </div>
 
         <div v-if="!isEditMode" class="row">
@@ -290,7 +315,21 @@ export default defineComponent({
             updateDialogData: {
                 pruneAfterUpdate: false,
                 pruneAllAfterUpdate: false
-            }
+            },
+            // The running image's version, read from its labels (issue #99)
+            imageVersion: null as null | {
+                version: string,
+                versionLabel: string,
+                digests: string[],
+            },
+            // The registry tags that point at the running image, on request
+            tagMatch: null as null | {
+                tags: string[],
+                checked: number,
+                total: number,
+                available: boolean,
+            },
+            findingTags: false,
         };
     },
 
@@ -458,12 +497,51 @@ export default defineComponent({
         processing(processing: boolean) {
             if (!processing) {
                 this.runningAction = "";
+                // An update or recreate may have changed the image
+                this.tagMatch = null;
+                this.loadImageVersion();
             }
-        }
+        },
+        started(started: boolean) {
+            if (started) {
+                this.loadImageVersion();
+            } else {
+                this.imageVersion = null;
+                this.tagMatch = null;
+            }
+        },
     },
     mounted() {
+        this.loadImageVersion();
     },
     methods: {
+        /**
+         * Ask for the version of the image this service runs. An agent older
+         * than 2.4.0 never answers, which just leaves the line out.
+         */
+        loadImageVersion() {
+            if (!this.started || !this.stack?.name) {
+                return;
+            }
+            this.$root.emitAgent(this.endpoint, "getImageVersion", this.stack.name, this.name, (res) => {
+                this.imageVersion = res.ok ? res.imageVersion : null;
+            });
+        },
+
+        /** Look up which registry tags point at the running image */
+        findImageTags() {
+            this.findingTags = true;
+            this.$root.emitAgent(this.endpoint, "findImageTags", this.stack.name, this.name, (res) => {
+                this.findingTags = false;
+                if (res.ok) {
+                    this.imageVersion = res.imageVersion;
+                    this.tagMatch = res.imageVersion;
+                } else {
+                    this.$root.toastRes(res);
+                }
+            });
+        },
+
         resetUpdateDialog() {
             this.updateDialogData = {
                 pruneAfterUpdate: false,
@@ -607,6 +685,11 @@ export default defineComponent({
         .tag {
             color: #33383b;
         }
+    }
+
+    .image-version {
+        font-size: 0.85rem;
+        opacity: 0.8;
     }
 
     .status {
