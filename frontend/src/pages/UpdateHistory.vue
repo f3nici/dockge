@@ -7,7 +7,7 @@
                 <!-- Filters -->
                 <div class="row g-2 mb-3">
                     <div v-if="multipleAgents" class="col-md-3">
-                        <select v-model="filterEndpoint" class="form-select" :aria-label="$tc('dockgeAgent', 1)">
+                        <select v-model="filterEndpoint" class="form-select" :aria-label="$t('dockgeAgent', 1)">
                             <option :value="ALL_ENDPOINTS">{{ $t("allAgents") }}</option>
                             <option v-for="endpoint in endpoints" :key="endpoint" :value="endpoint">{{ $root.getAgentName(endpoint) }}</option>
                         </select>
@@ -45,8 +45,8 @@
                         <thead>
                             <tr>
                                 <th scope="col">{{ $t("updateHistoryStarted") }}</th>
-                                <th v-if="multipleAgents" scope="col">{{ $tc("dockgeAgent", 1) }}</th>
-                                <th scope="col">{{ $tc("stack", 1) }}</th>
+                                <th v-if="multipleAgents" scope="col">{{ $t("dockgeAgent", 1) }}</th>
+                                <th scope="col">{{ $t("stack", 1) }}</th>
                                 <th scope="col">{{ $t("updateHistoryTrigger") }}</th>
                                 <th scope="col">{{ $t("updateHistoryResult") }}</th>
                                 <th scope="col" class="text-end">{{ $t("updateHistoryDuration") }}</th>
