@@ -7,13 +7,7 @@ import { spawnSync } from "node:child_process";
 
 // Every entry needs a reason it cannot be reached, and should be removed as
 // soon as a fixed version is published.
-const ALLOWED = {
-    // braces: stack exhaustion on deeply nested patterns. Every version is
-    // affected and no fix exists. It is only reachable through
-    // @inventage/envsubst -> globby -> fast-glob -> micromatch -> braces, and
-    // Dockge only calls replaceVariablesSync from envsubst, which never globs.
-    "GHSA-vfj7-8cjw-p6xm": "braces, not reachable from Dockge",
-};
+const ALLOWED = {};
 
 const FAIL_LEVELS = new Set([ "high", "critical" ]);
 
