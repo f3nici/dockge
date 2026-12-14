@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - master
+  # Run by hand from the Actions tab, for a branch whose pull request did not
+  # start one; its results count as that commit's checks
+  workflow_dispatch:
 
 # Cancel superseded runs on the same ref (e.g. new pushes to a PR)
 concurrency:
