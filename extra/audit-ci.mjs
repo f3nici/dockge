@@ -9,6 +9,19 @@ import { spawnSync } from "node:child_process";
 // soon as a fixed version is published.
 const ALLOWED = {};
 
+// Copies of a package, by their path in node_modules, whose advisories are
+// allowed whatever their id. Each needs a reason it cannot be reached. An
+// advisory is still blocking if any other copy of the package is affected.
+const ALLOWED_NODES = {
+    // tar 8 dropped the stream form of tar.extract() that node-pre-gyp uses to
+    // unpack the prebuilt @louislam/sqlite3 binary, so node-pre-gyp keeps tar 7
+    // (see "overrides" in package.json). It only runs at install time, on the
+    // sqlite3 release archive fetched over HTTPS. Dockge never loads it, and
+    // every other copy of tar is 8.x.
+    "node_modules/@mapbox/node-pre-gyp/node_modules/tar":
+        "install-time only, unpacks the sqlite3 prebuilt binary",
+};
+
 const FAIL_LEVELS = new Set([ "high", "critical" ]);
 
 const result = spawnSync("npm", [ "audit", "--omit=dev", "--json" ], {
@@ -41,15 +54,29 @@ for (const [ name, vuln ] of Object.entries(report.vulnerabilities || {})) {
         }
         const id = via.url.split("/").pop();
         const line = `${via.severity.padEnd(8)} ${name}  ${via.title}  ${via.url}`;
-        (ALLOWED[id] ? allowed : blocking).set(id, line);
+        const nodes = vuln.nodes || [];
+        const nodeReason = nodes.length > 0 && nodes.every((n) => ALLOWED_NODES[n])
+            ? ALLOWED_NODES[nodes[0]]
+            : undefined;
+        const reason = ALLOWED[id] || nodeReason;
+        if (reason) {
+            allowed.set(id, { line,
+                reason });
+        } else {
+            blocking.set(id, line);
+        }
     }
 }
 
-for (const [ id, line ] of allowed) {
-    console.log(`allowed  ${line}\n         (${ALLOWED[id]})`);
+for (const { line, reason } of allowed.values()) {
+    console.log(`allowed  ${line}\n         (${reason})`);
 }
 
 const unused = Object.keys(ALLOWED).filter((id) => !allowed.has(id));
+const reported = new Set(Object.values(report.vulnerabilities || {}).flatMap((v) => v.nodes || []));
+for (const node of Object.keys(ALLOWED_NODES).filter((n) => !reported.has(n))) {
+    unused.push(node);
+}
 for (const id of unused) {
     console.log(`note: ${id} is allowed but no longer reported; remove it from ALLOWED`);
 }
