@@ -164,8 +164,8 @@ For detailed information about changes and updates, see the [releases page](http
 
 ### Publishing a release
 
-1. Merge to `master`. That builds `f3nici/dockge:beta`.
-2. On GitHub, open *Releases → Draft a new release*. Under *Choose a tag*, type the version from `package.json` with a `V` in front, such as `V2.3.0`, and pick *Create new tag on publish*, targeting `master`.
-3. Use the tag as the title, paste that version's section from `CHANGELOG.md` as the description, and press *Publish release*.
+Releases publish themselves. Bump the version in `package.json`, add its `## VX.Y.Z` section to `CHANGELOG.md`, and merge to `master`. Once CI is green, the *Auto release* workflow tags that commit `VX.Y.Z`, publishes the release (the pull line, that version's changelog section and the merged pull requests) and starts the image build. A merge that leaves the version as it is only builds `f3nici/dockge:beta`.
 
-Publishing builds the image for amd64, arm64 and armv7 and pushes it as the release tag and as `latest`. A release marked as a pre-release only gets its own tag. The *Build and Push Docker Image* run under *Actions* shows when it is done.
+Publishing a release by hand still works: *Releases → Draft a new release*, tag `VX.Y.Z` on `master`, *Publish release*. *Auto release* then sees the tag and does nothing.
+
+A release build the image for amd64, arm64 and armv7 and pushes it as the release tag and as `latest`. A release marked as a pre-release only gets its own tag. The *Build and Push Docker Image* run under *Actions* shows when it is done.
