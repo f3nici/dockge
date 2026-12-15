@@ -1,0 +1,35 @@
+# Weekly, grouped, so each ecosystem is at most one pull request a week.
+# Actions and base images are pinned to digests, which do not move with
+# fixes on their own; this proposes the new ones.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ['*']
+    ignore:
+      # A new Node or Go major is a change of its own, not a weekly bump.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+      - dependency-name: golang
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: ['minor', 'patch']

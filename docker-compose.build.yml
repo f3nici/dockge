@@ -1,0 +1,19 @@
+# Builds the image from this checkout instead of pulling it.
+#   docker compose -f docker-compose.build.yml up -d --build
+services:
+  dockge:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: release
+    image: dockge:local
+    container_name: dockge
+    restart: unless-stopped
+    ports:
+      - 5001:5001
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - ./stacks:/opt/stacks
+    environment:
+      - DOCKGE_STACKS_DIR=/opt/stacks

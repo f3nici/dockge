@@ -1,0 +1,46 @@
+name: Checks
+
+# Lint, typecheck, dependency audit, tests and the frontend build, in one place.
+#
+# Called by Release before it publishes anything under a version tag. CI runs
+# the same steps as separate jobs, because the master ruleset requires checks
+# named "Lint & Type Check", "Unit Tests" and "Build Frontend", and a called
+# workflow's jobs would report as "Checks / ...". Keep the two in step.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, typecheck, audit, test and build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run check-ts
+
+      - name: Audit runtime dependencies
+        run: npm run audit-ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build:frontend

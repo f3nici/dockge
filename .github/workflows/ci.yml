@@ -1,5 +1,7 @@
 name: CI
 
+# Keep this name: auto-release.yml starts on a green "CI" run on master.
+
 on:
   pull_request:
   push:
@@ -9,21 +11,31 @@ on:
   # start one; its results count as that commit's checks
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # Cancel superseded runs on the same ref (e.g. new pushes to a PR)
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GHCR_IMAGE: ghcr.io/f3nici/dockge
+  DOCKERHUB_IMAGE: docker.io/f3nici/dockge
+
 jobs:
+  # The next four jobs are the steps of checks.yml, split so the master
+  # ruleset's required checks ("Lint & Type Check", "Unit Tests",
+  # "Build Frontend") keep their names. Change both files together.
   lint-and-typecheck:
     name: Lint & Type Check
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -41,28 +53,17 @@ jobs:
     name: Dependency Audit
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
 
-      # No npm ci: npm audit resolves the tree from package-lock.json and never
-      # reads node_modules, so installing the dev tree and building sqlite3's
-      # native module first would be the slowest part of the job by far.
-      #
-      # --omit=dev because a build-time or test-time package is not reachable by
-      # anything an attacker can send this server. The remaining "low" findings
-      # are all in the node-gyp chain that @louislam/sqlite3 pulls in to build
-      # its native module, whose only offered fix is a downgrade of sqlite3
-      # itself; they are not in the request path.
-      #
-      # extra/audit-ci.mjs fails on high and critical advisories like
-      # `npm audit --audit-level=high`, but can allow a specific advisory that
-      # has no fix and is not reachable; each one is listed there with why.
+      # No npm ci: npm audit reads package-lock.json only. --omit=dev, and
+      # extra/audit-ci.mjs lists any allowed advisory with its reason.
       - name: Audit runtime dependencies
         run: npm run audit-ci
 
@@ -70,11 +71,11 @@ jobs:
     name: Unit Tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -89,11 +90,11 @@ jobs:
     name: Build Frontend
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -103,3 +104,134 @@ jobs:
 
       - name: Build frontend
         run: npm run build:frontend
+
+  # Build the release image for amd64, start it and scan it, on every push and
+  # pull request, so a release is never the first time the image is built.
+  image:
+    name: Build, smoke test and scan the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: release
+          platforms: linux/amd64
+          load: true
+          tags: dockge:ci
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,scope=amd64,mode=max
+
+      - name: Smoke test
+        run: extra/smoke.sh dockge:ci
+
+      # Fails only on a critical finding that has a fix to move to.
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: dockge:ci
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+  # Every green build of master publishes the beta channel, :beta and
+  # :beta-<short sha>, for amd64, arm64 and arm/v7. `latest` and the version
+  # tags are moved only by release.yml. Pull requests never push.
+  beta:
+    name: Push beta image
+    needs: [lint-and-typecheck, audit, test, build-frontend, image]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    # A newer merge supersedes an in-flight beta build.
+    concurrency:
+      group: beta-image
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub's registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Docker Hub is a mirror: pushed only when its secrets are set.
+      - name: Docker Hub credentials present?
+        id: hub
+        env:
+          USERNAME: ${{ secrets.DOCKER_USERNAME }}
+        run: echo "present=$([ -n "$USERNAME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        if: steps.hub.outputs.present == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Tags
+        id: tags
+        env:
+          HUB: ${{ steps.hub.outputs.present }}
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA::7}"
+          images="$GHCR_IMAGE"
+          if [ "$HUB" = true ]; then images="$images $DOCKERHUB_IMAGE"; fi
+          {
+            echo "list<<EOF"
+            for i in $images; do
+              echo "$i:beta"
+              echo "$i:beta-$short"
+            done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: release
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha,scope=multiarch
+          cache-to: type=gha,scope=multiarch,mode=max
+
+      - name: Summary
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Pushed beta"
+            echo
+            for t in $TAGS; do echo "- \`docker pull $t\`"; done
+            echo
+            echo "Digest: \`$DIGEST\`, built from \`$GITHUB_SHA\`."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,8 @@
 services:
   dockge:
-    image: f3nici/dockge:latest
+    # GitHub's registry is the main one. The Docker Hub name, f3nici/dockge,
+    # is a mirror of the same image and still works.
+    image: ghcr.io/f3nici/dockge:latest
     container_name: dockge
     restart: unless-stopped
     ports:
@@ -12,3 +14,4 @@ services:
     environment:
       - DOCKGE_STACKS_DIR=/opt/stacks
       # - DOCKGE_ENABLE_CONSOLE=true
+      # Every other setting is listed in .env.example.
