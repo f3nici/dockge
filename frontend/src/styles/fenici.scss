@@ -1,0 +1,549 @@
+// Fenici Material (STANDARDS.md sections 2 and 3), laid over upstream's
+// Bootstrap styles rather than rewriting components, so upstream merges stay
+// easy. Tokens follow Fiscus's app.css; the accent is Dockge's blue.
+//
+// Theme: theme.js sets data-theme="light|dark" on <html> for a fixed choice
+// and removes it for Auto, which follows prefers-color-scheme. The theme mixin
+// keeps upstream's body.light / body.dark classes and data-bs-theme in step.
+
+@font-face {
+    font-family: "Geist";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../assets/fonts/geist-1.8.1-variable.woff2") format("woff2");
+}
+
+@mixin fenici-light {
+    --fenici-ground: #f3f5f7;
+    --fenici-surface: #ffffff;
+    --fenici-raised: #f2f5f9;
+    --fenici-hover: #edf0f4;
+    --fenici-active: #e3e7ed;
+    --fenici-border: #e6e8eb;
+    --fenici-rule: #eff1f3;
+    --fenici-control: #d6d9dd;
+    --fenici-outline: #8a8f96;
+    --fenici-text: #1b1d1f;
+    --fenici-muted: #5c6064;
+    --fenici-primary: #1f6fb2;
+    --fenici-primary-rgb: 31, 111, 178;
+    --fenici-on-primary: #ffffff;
+    --fenici-secondary: #e6ebf2;
+    --fenici-secondary-hover: #dbe2ec;
+    --fenici-indicator: #d6e8f8;
+    --fenici-on-indicator: #0b3a60;
+    --fenici-nav-bg: #eaeef3;
+    --fenici-inverse: #2e3135;
+    --fenici-on-inverse: #f1f3f5;
+    --fenici-negative: #c41c29;
+    --fenici-pill-negative-bg: #ffedea;
+    --fenici-pill-negative-ink: #831c1e;
+    --fenici-pill-positive-bg: #dcfae5;
+    --fenici-pill-positive-ink: #04250e;
+    --fenici-pill-warning-bg: #fffbeb;
+    --fenici-pill-warning-ink: #92400e;
+    --fenici-float-shadow: 0 8px 28px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.08);
+    color-scheme: light;
+}
+
+@mixin fenici-dark {
+    --fenici-ground: #111214;
+    --fenici-surface: #1c1d20;
+    --fenici-raised: #24262a;
+    --fenici-hover: #26282c;
+    --fenici-active: #2e3035;
+    --fenici-border: #2b2d31;
+    --fenici-rule: #26282c;
+    --fenici-control: #3d4045;
+    --fenici-outline: #8b9098;
+    --fenici-text: #e9eaec;
+    --fenici-muted: #a8abb1;
+    --fenici-primary: #74c2ff;
+    --fenici-primary-rgb: 116, 194, 255;
+    --fenici-on-primary: #0a2a45;
+    --fenici-secondary: #2a2e35;
+    --fenici-secondary-hover: #343942;
+    --fenici-indicator: #1f3a52;
+    --fenici-on-indicator: #d6e3ff;
+    --fenici-nav-bg: #18191c;
+    --fenici-inverse: #e6e7ea;
+    --fenici-on-inverse: #1b1c1f;
+    --fenici-negative: #f2777f;
+    --fenici-pill-negative-bg: #2e1a1d;
+    --fenici-pill-negative-ink: #f59aa1;
+    --fenici-pill-positive-bg: #15281d;
+    --fenici-pill-positive-ink: #6fd3a0;
+    --fenici-pill-warning-bg: #2b2213;
+    --fenici-pill-warning-ink: #f0c674;
+    --fenici-float-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+}
+
+:root {
+    @include fenici-light;
+    --fenici-radius-card: 20px;
+    --fenici-radius-inner: 12px;
+    --fenici-radius-control: 10px;
+    --fenici-radius-chip: 8px;
+    --fenici-font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --fenici-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        @include fenici-dark;
+    }
+}
+
+:root[data-theme="dark"] {
+    @include fenici-dark;
+}
+
+// Bootstrap reads these, in either of its themes
+:root,
+[data-bs-theme="light"],
+[data-bs-theme="dark"] {
+    --bs-body-font-family: var(--fenici-font);
+    --bs-font-monospace: var(--fenici-mono);
+    --bs-body-bg: var(--fenici-ground);
+    --bs-body-color: var(--fenici-text);
+    --bs-secondary-color: var(--fenici-muted);
+    --bs-emphasis-color: var(--fenici-text);
+    --bs-border-color: var(--fenici-border);
+    --bs-primary: var(--fenici-primary);
+    --bs-primary-rgb: var(--fenici-primary-rgb);
+    --bs-link-color: var(--fenici-primary);
+    --bs-link-color-rgb: var(--fenici-primary-rgb);
+    --bs-link-hover-color: var(--fenici-primary);
+    --bs-tertiary-bg: var(--fenici-raised);
+    --bs-secondary-bg: var(--fenici-raised);
+    --bs-dark: var(--fenici-text);
+    --bs-focus-ring-color: rgba(var(--fenici-primary-rgb), 0.35);
+}
+
+html,
+body,
+body.dark,
+body.light {
+    background-color: var(--fenici-ground);
+    color: var(--fenici-text);
+    -webkit-font-smoothing: antialiased;
+}
+
+#app {
+    font-family: var(--fenici-font);
+}
+
+code,
+pre,
+kbd,
+.font-monospace {
+    font-family: var(--fenici-mono);
+}
+
+h1 {
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+h2 {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+:focus-visible {
+    outline: 2px solid var(--fenici-primary);
+    outline-offset: 2px;
+}
+
+// The top bar sits on the ground, with no edge
+header.border-bottom,
+.dark header.border-bottom {
+    background-color: var(--fenici-ground) !important;
+    border-bottom: 0 !important;
+}
+
+// Cards: white on the ground, one large radius, no edge and no shadow at rest
+.shadow-box,
+.dark .shadow-box:not(.alert) {
+    background-color: var(--fenici-surface);
+    border-radius: var(--fenici-radius-card);
+    box-shadow: none;
+    border: 0;
+}
+
+.shadow-box.big-padding {
+    padding: 20px;
+}
+
+.fixed-bottom-bar,
+.dark .fixed-bottom-bar {
+    background-color: var(--fenici-surface);
+    border-top: 1px solid var(--fenici-rule);
+    border-radius: 0 0 var(--fenici-radius-card) var(--fenici-radius-card);
+}
+
+// Buttons: pills. Primary is the one main action, tonal for the rest
+.btn {
+    border-radius: 999px;
+    font-weight: 500;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+}
+
+.btn-primary,
+.dark .btn-primary {
+    color: var(--fenici-on-primary);
+    background: var(--fenici-primary);
+    border-color: transparent;
+
+    &:hover,
+    &:active,
+    &:focus,
+    &.active {
+        color: var(--fenici-on-primary);
+        background: var(--fenici-primary);
+        border-color: transparent;
+        filter: brightness(1.06);
+    }
+
+    &:disabled,
+    &.disabled {
+        color: var(--fenici-on-primary);
+        background: var(--fenici-primary);
+        opacity: 0.6;
+    }
+}
+
+.btn-normal,
+.btn-secondary,
+.btn-tonal,
+.dark .btn-normal {
+    color: var(--fenici-text);
+    background-color: var(--fenici-secondary);
+    border-color: transparent;
+
+    &:hover,
+    &:active,
+    &:focus {
+        color: var(--fenici-text);
+        background-color: var(--fenici-secondary-hover);
+        border-color: transparent;
+    }
+}
+
+.btn-outline-normal,
+.dark .btn-outline-normal {
+    color: var(--fenici-text);
+    border: 1px solid var(--fenici-control);
+    border-radius: 999px;
+
+    &.active,
+    .dark &.active {
+        color: var(--fenici-on-indicator);
+        background-color: var(--fenici-indicator);
+        border-color: var(--fenici-indicator);
+    }
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--fenici-primary);
+    --bs-btn-border-color: var(--fenici-control);
+    --bs-btn-hover-color: var(--fenici-on-indicator);
+    --bs-btn-hover-bg: var(--fenici-indicator);
+    --bs-btn-hover-border-color: var(--fenici-indicator);
+    --bs-btn-active-color: var(--fenici-on-indicator);
+    --bs-btn-active-bg: var(--fenici-indicator);
+    --bs-btn-active-border-color: var(--fenici-indicator);
+}
+
+.btn-danger {
+    --bs-btn-bg: var(--fenici-negative);
+    --bs-btn-border-color: var(--fenici-negative);
+    --bs-btn-hover-bg: var(--fenici-negative);
+    --bs-btn-hover-border-color: var(--fenici-negative);
+}
+
+.dark .btn-danger {
+    color: #2e1a1d;
+}
+
+// Navigation: an indicator pill marks the screen you are on
+.nav-pills .nav-link,
+.dark .nav-pills .nav-link {
+    color: var(--fenici-text);
+    border-radius: 999px;
+
+    &:hover {
+        background-color: var(--fenici-hover);
+    }
+}
+
+.nav-pills .nav-link.active,
+.nav-pills .show > .nav-link,
+.dark .nav-pills .nav-link.active,
+.dark .nav-pills .show > .nav-link {
+    color: var(--fenici-on-indicator);
+    background: var(--fenici-indicator);
+
+    &:hover {
+        background: var(--fenici-indicator);
+    }
+}
+
+.stack-list .item,
+.dark .stack-list .item {
+    border-radius: var(--fenici-radius-inner);
+
+    &:hover {
+        background-color: var(--fenici-hover);
+    }
+
+    &.active {
+        background-color: var(--fenici-indicator);
+        color: var(--fenici-on-indicator);
+    }
+}
+
+// Fields: 10px radius, a 3:1 outline
+.form-control,
+.form-select,
+.dark .form-control,
+.dark .form-select {
+    color: var(--fenici-text);
+    background-color: var(--fenici-surface);
+    border-color: var(--fenici-outline);
+    border-radius: var(--fenici-radius-control);
+
+    &:focus {
+        color: var(--fenici-text);
+        background-color: var(--fenici-surface);
+        border-color: var(--fenici-primary);
+        box-shadow: 0 0 0 1px var(--fenici-primary);
+    }
+}
+
+textarea.form-control {
+    border-radius: var(--fenici-radius-inner);
+}
+
+.dark .form-control:disabled,
+.dark .form-control[readonly],
+.form-control:disabled {
+    background-color: var(--fenici-raised);
+}
+
+.input-group-text,
+.dark .input-group-text {
+    color: var(--fenici-text);
+    background-color: var(--fenici-raised);
+    border-color: var(--fenici-outline);
+}
+
+.form-check-input:checked,
+.dark .form-check-input:checked {
+    background-color: var(--fenici-primary);
+    border-color: var(--fenici-primary);
+}
+
+.form-text,
+::placeholder,
+.dark .form-control::placeholder {
+    color: var(--fenici-muted);
+}
+
+.form-floating > label,
+.dark .form-floating > label {
+    color: var(--fenici-muted) !important;
+}
+
+// Inner panels and lists
+.list-group,
+.code-editor,
+.css-editor {
+    border-radius: var(--fenici-radius-inner);
+}
+
+.dark .list-group .list-group-item,
+.list-group-item {
+    color: var(--fenici-text);
+    background-color: var(--fenici-surface);
+    border-color: var(--fenici-rule);
+}
+
+.badge {
+    border-radius: var(--fenici-radius-chip);
+    font-weight: 500;
+}
+
+.bg-primary,
+.dark .bg-primary {
+    color: var(--fenici-on-primary) !important;
+    background: var(--fenici-primary) !important;
+}
+
+// Menus and dialogs float, so they keep a shadow
+.dropdown-menu,
+.dark .dropdown-menu {
+    color: var(--fenici-text);
+    background-color: var(--fenici-surface);
+    border: 0;
+    border-radius: var(--fenici-radius-inner);
+    box-shadow: var(--fenici-float-shadow);
+
+    .dropdown-item {
+        color: var(--fenici-text);
+
+        &:hover {
+            background-color: var(--fenici-hover);
+        }
+
+        &.active,
+        &:active {
+            color: var(--fenici-on-indicator);
+            background-color: var(--fenici-indicator) !important;
+        }
+    }
+
+    .dropdown-divider {
+        border-top-color: var(--fenici-rule) !important;
+    }
+}
+
+.modal-content,
+.dark .modal-content {
+    color: var(--fenici-text);
+    background-color: var(--fenici-surface);
+    border: 0;
+    border-radius: var(--fenici-radius-card);
+    box-shadow: var(--fenici-float-shadow);
+}
+
+.modal-header,
+.modal-footer,
+.dark .modal-header,
+.dark .modal-footer {
+    border-color: var(--fenici-rule);
+}
+
+// Alerts as tonal panels
+.alert {
+    border: 0;
+    border-radius: var(--fenici-radius-inner);
+}
+
+.alert-success {
+    color: var(--fenici-pill-positive-ink);
+    background-color: var(--fenici-pill-positive-bg);
+}
+
+.alert-info {
+    color: var(--fenici-on-indicator);
+    background-color: var(--fenici-indicator);
+}
+
+.alert-danger {
+    color: var(--fenici-pill-negative-ink);
+    background-color: var(--fenici-pill-negative-bg);
+}
+
+.alert-warning {
+    color: var(--fenici-pill-warning-ink);
+    background-color: var(--fenici-pill-warning-bg);
+}
+
+.spinner {
+    color: var(--fenici-primary);
+}
+
+// Toasts as a snackbar
+.Vue-Toastification__toast {
+    font-family: var(--fenici-font);
+    border-radius: var(--fenici-radius-inner);
+    box-shadow: var(--fenici-float-shadow);
+}
+
+.Vue-Toastification__toast--success,
+.Vue-Toastification__toast--info,
+.Vue-Toastification__toast--default {
+    color: var(--fenici-on-inverse);
+    background-color: var(--fenici-inverse);
+}
+
+.Vue-Toastification__toast--error {
+    color: #ffffff;
+    background-color: #c41c29;
+}
+
+// Segmented button: Auto / Light / Dark and the like
+.segmented {
+    display: inline-flex;
+    border: 1px solid var(--fenici-outline);
+    border-radius: 999px;
+    overflow: hidden;
+
+    input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    label {
+        min-width: 88px;
+        padding: 8px 16px;
+        text-align: center;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--fenici-text);
+        cursor: pointer;
+        user-select: none;
+
+        & + input + label {
+            border-left: 1px solid var(--fenici-outline);
+        }
+    }
+
+    input:checked + label {
+        color: var(--fenici-on-indicator);
+        background-color: var(--fenici-indicator);
+    }
+
+    input:focus-visible + label {
+        outline: 2px solid var(--fenici-primary);
+        outline-offset: -2px;
+    }
+}
+
+// Phones: the header's links become a bottom navigation bar
+@media (max-width: 767.98px) {
+    header .nav.nav-pills {
+        position: fixed;
+        z-index: 1030;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        margin: 0 !important;
+        padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+        justify-content: space-around;
+        background-color: var(--fenici-nav-bg);
+
+        .nav-item {
+            margin: 0 !important;
+        }
+
+        .nav-link {
+            font-size: 12px;
+            padding: 4px 16px;
+        }
+    }
+
+    main {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+
+    .fixed-bottom-bar {
+        bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+}
