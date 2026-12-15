@@ -4,7 +4,8 @@
 # from package.json. If that version has no tag yet, it tags the tested commit
 # VX.Y.Z, publishes the release (notes from that version's section of
 # CHANGELOG.md where it has one, then GitHub's list of merged pull requests) and starts
-# docker-image.yml to build and push the version image (f3nici/dockge:VX.Y.Z) and move latest.
+# release.yml to build and push the version image (ghcr.io/f3nici/dockge:VX.Y.Z,
+# mirrored to Docker Hub as f3nici/dockge:VX.Y.Z) and move latest.
 #
 # So a release is just: bump the version (and CHANGELOG.md) in a pull request
 # and merge it. A merge that leaves the version as it is publishes nothing new.
@@ -109,8 +110,8 @@ jobs:
             sed '/./,$!d' section.md >> notes.md # without leading blank lines
           fi
           # Every release starts with the pull line, as the hand-made ones do.
-          if ! grep -q "docker pull f3nici/dockge:$tag" notes.md; then
-            { printf '`docker pull f3nici/dockge:%s`\n\n' "$tag"; cat notes.md; } > notes.tmp
+          if ! grep -q "docker pull .*dockge:$tag" notes.md; then
+            { printf '`docker pull ghcr.io/f3nici/dockge:%s`\n\n' "$tag"; cat notes.md; } > notes.tmp
             mv notes.tmp notes.md
           fi
 
@@ -123,11 +124,11 @@ jobs:
           echo "Published release $tag at $SHA."
 
           # Build and push the version image from the new tag.
-          gh workflow run docker-image.yml --ref "$tag" -f tag="$tag" -f latest="$latest"
-          echo "Started docker-image.yml for $tag."
+          gh workflow run release.yml --ref "$tag" -f tag="$tag" -f latest="$latest"
+          echo "Started release.yml for $tag."
 
           {
             echo "## Released $tag"
             echo
-            echo "Commit \`$SHA\`. The image build (docker-image.yml) was started for \`$tag\`."
+            echo "Commit \`$SHA\`. The image build (release.yml) was started for \`$tag\`."
           } >> "$GITHUB_STEP_SUMMARY"

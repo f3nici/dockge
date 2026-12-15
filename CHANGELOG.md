@@ -2,6 +2,18 @@
 
 Release notes for each version, ready to paste into a GitHub release. The newest is first.
 
+## Unreleased
+
+### Changed
+
+- Images are published to GitHub's registry, `ghcr.io/f3nici/dockge`, and mirrored to Docker Hub as `f3nici/dockge`, so either name keeps working. `compose.yaml` now pulls from `ghcr.io`.
+- The beta image is pushed only after every check on `master` passes, and each build is started, health checked and scanned for vulnerabilities first.
+- Base images are pinned by digest, and Dependabot proposes updates to them, to the workflow actions and to npm packages each week.
+
+### Fixed
+
+- `npm run reset-password` works inside the container again; the image was missing the script.
+
 ## V2.4.0
 
 `docker pull f3nici/dockge:V2.4.0`

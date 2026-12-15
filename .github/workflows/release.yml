@@ -1,0 +1,231 @@
+name: Release
+
+# Publish the image under a release's tag, and move `latest` to it.
+#
+# CI publishes every green merge to master as `beta`. This is the other half:
+# a GitHub release tagged VX.Y.Z publishes the image as VX.Y.Z for amd64,
+# arm64 and arm/v7, and moves `latest` unless it is a pre-release.
+# auto-release.yml starts this with workflow_dispatch after it tags a new
+# version; running it by hand rebuilds a version.
+#
+# Registries: ghcr.io/f3nici/dockge always; docker.io/f3nici/dockge as a
+# mirror when the DOCKER_USERNAME and DOCKER_PASSWORD secrets are set.
+
+run-name: >-
+  ${{ github.event_name == 'release'
+      && format('release {0}', github.event.release.tag_name)
+      || format('{0}{1}', inputs.tag, inputs.latest && ' + latest' || '') }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag to publish, e.g. V2.4.0'
+        required: true
+        type: string
+      latest:
+        description: 'Also move the `latest` tag to this build'
+        required: false
+        default: false
+        type: boolean
+      skip_checks:
+        description: 'Publish without running the checks (emergencies only)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+# Release builds are never cancelled.
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  GHCR_IMAGE: ghcr.io/f3nici/dockge
+  DOCKERHUB_IMAGE: docker.io/f3nici/dockge
+
+jobs:
+  # The tag is typed by a human, into a box or a release, so it is checked
+  # before it reaches a shell, a registry or a tag list.
+  validate:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      latest: ${{ steps.tag.outputs.latest }}
+      skip_checks: ${{ steps.tag.outputs.skip_checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag has to look like a tag, and match the version
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_LATEST: ${{ inputs.latest }}
+          INPUT_SKIP_CHECKS: ${{ inputs.skip_checks }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            LATEST=$([ "$PRERELEASE" = "true" ] && echo false || echo true)
+            SKIP_CHECKS=false
+          else
+            TAG="$INPUT_TAG"
+            LATEST="$INPUT_LATEST"
+            SKIP_CHECKS="$INPUT_SKIP_CHECKS"
+          fi
+          # Dockge tags keep their V: the image is published as V2.4.0.
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; then
+            echo "Refusing \"$TAG\"."
+            echo "Use letters, numbers, dot, dash and underscore, starting with a letter or number."
+            exit 1
+          fi
+          case "$TAG" in
+            latest|beta|beta-*)
+              echo "Refusing \"$TAG\": latest moves with releases and beta with master."
+              exit 1 ;;
+          esac
+          # A version tag has to be the version the app reports, or the image
+          # called V2.5.0 would say 2.4.0 in the app and on /api/health.
+          VERSION=$(node -p "require('./package.json').version")
+          BARE="${TAG#[vV]}"
+          if [[ "$BARE" =~ ^[0-9] ]] && [ "$BARE" != "$VERSION" ]; then
+            echo "Refusing \"$TAG\": this commit is Dockge $VERSION."
+            exit 1
+          fi
+          echo "Publishing as \"$TAG\" (latest: $LATEST)."
+          {
+            echo "tag=$TAG"
+            echo "latest=$LATEST"
+            echo "skip_checks=$SKIP_CHECKS"
+          } >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: validate
+    if: ${{ needs.validate.outputs.skip_checks != 'true' }}
+    uses: ./.github/workflows/checks.yml
+
+  image:
+    name: Build, smoke test, scan and push
+    runs-on: ubuntu-latest
+    needs: [validate, checks]
+    # `always()` so skipping the checks skips the job rather than cancelling
+    # the release, while a real check failure still stops it.
+    if: ${{ always() && needs.validate.result == 'success' && (needs.checks.result == 'success' || needs.validate.outputs.skip_checks == 'true') }}
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: release
+          platforms: linux/amd64
+          load: true
+          tags: dockge:release
+          cache-from: type=gha,scope=amd64
+
+      - name: Smoke test
+        run: extra/smoke.sh dockge:release
+
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: dockge:release
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      - name: Log in to GitHub's registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Docker Hub credentials present?
+        id: hub
+        env:
+          USERNAME: ${{ secrets.DOCKER_USERNAME }}
+        run: echo "present=$([ -n "$USERNAME" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        if: steps.hub.outputs.present == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      # Safe to interpolate: validate refused anything outside
+      # [A-Za-z0-9][A-Za-z0-9._-]{0,63} before this job could start.
+      - name: Tags
+        id: tags
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          LATEST: ${{ needs.validate.outputs.latest }}
+          HUB: ${{ steps.hub.outputs.present }}
+        run: |
+          set -euo pipefail
+          images="$GHCR_IMAGE"
+          if [ "$HUB" = true ]; then images="$images $DOCKERHUB_IMAGE"; fi
+          {
+            echo "list<<EOF"
+            for i in $images; do
+              echo "$i:$TAG"
+              if [ "$LATEST" = true ]; then echo "$i:latest"; fi
+            done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push multi-arch image
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: release
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.validate.outputs.tag }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha,scope=multiarch
+
+      - name: Summary
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Published"
+            echo
+            for t in $TAGS; do echo "- \`docker pull $t\`"; done
+            echo
+            echo "Digest: \`$DIGEST\`, built from \`$GITHUB_SHA\` on \`$GITHUB_REF_NAME\`."
+          } >> "$GITHUB_STEP_SUMMARY"

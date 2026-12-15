@@ -2,43 +2,13 @@
     <img src="./frontend/public/icon.svg" width="128" alt="" />
 </div>
 
-# Dockge Fork
+# Dockge (f3nici edition)
 
-This is a fork of [hamphh/dockge](https://github.com/hamphh/dockge), which is a fork of the excellent [louislam/dockge](https://github.com/louislam/dockge).
+A web UI for managing Docker Compose stacks on a host and its agents, forked from [hamphh/dockge](https://github.com/hamphh/dockge), which is a fork of the excellent [louislam/dockge](https://github.com/louislam/dockge).
 
-For general information about Dockge, please refer to the [original project](https://github.com/louislam/dockge).
+For general information about using Dockge, please refer to the [original project documentation](https://github.com/louislam/dockge).
 
-## 🚀 Installation
-
-### Quick Start with Docker Compose
-
-1. Navigate to a directory where you want to store your Dockge setup (recommened to use a fast drive):
-```bash
-cd /path/to/your/docker/setup
-```
-
-2. Download the compose file:
-```bash
-curl -o compose.yaml https://raw.githubusercontent.com/f3nici/dockge/master/compose.yaml
-```
-
-3. Start Dockge:
-```bash
-docker compose up -d
-```
-
-4. Access Dockge at `http://localhost:5001`
-
-⚠️ **Important:** Make a backup of your Dockge data folder before migrating from the original or hamphh's version, as this image modifies the database.
-
-### Supported Platforms
-
-Currently, the image is built for:
-- **linux/amd64**
-- **linux/arm/v7**
-- **linux/arm64**
-
-## ✨ Features
+## Features
 
 This fork includes all features from [hamphh/dockge](https://github.com/hamphh/dockge) plus additional enhancements.
 
@@ -89,7 +59,57 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 - **Trash for Deleted Stacks** - Deleting a stack moves its folder into `.trash` in the stacks folder instead of removing it. *Settings → Trash* restores or removes them, and they go for good after 30 days, or however many days *Settings → General* says. 0 turns the trash off. Each agent keeps its own.
 - **Image Version** - Each running container shows the version its image's labels give, so a service on `latest` still says which release it runs. *Find matching tags* asks the registry which version tags point at the same image.
 
-## REST API
+## Screenshots
+
+Screenshots of this fork are in [docs/screenshots](docs/screenshots).
+
+## Quick start (Docker Compose)
+
+1. Navigate to a directory where you want to store your Dockge setup (recommened to use a fast drive):
+```bash
+cd /path/to/your/docker/setup
+```
+
+2. Download the compose file:
+```bash
+curl -o compose.yaml https://raw.githubusercontent.com/f3nici/dockge/master/compose.yaml
+```
+
+3. Start Dockge:
+```bash
+docker compose up -d
+```
+
+4. Access Dockge at `http://localhost:5001`
+
+⚠️ **Important:** Make a backup of your Dockge data folder before migrating from the original or hamphh's version, as this image modifies the database.
+
+The image is `ghcr.io/f3nici/dockge`. The Docker Hub name `f3nici/dockge` is a mirror of the same image and still works.
+
+### Supported platforms
+
+Currently, the image is built for:
+- **linux/amd64**
+- **linux/arm/v7**
+- **linux/arm64**
+
+### Multi-server setup
+
+If you're using Dockge with multiple agents, update the image to `ghcr.io/f3nici/dockge:latest` (or `f3nici/dockge:latest`) on **all endpoints**.
+
+## Configuration
+
+Settings are environment variables on the Dockge service in `compose.yaml`. [.env.example](.env.example) lists every one with what it does. The usual ones:
+
+| Variable | What it does |
+|----------|--------------|
+| `DOCKGE_STACKS_DIR` | Where stacks live inside the container. Mount the host folder at the same path. |
+| `DOCKGE_ENABLE_CONSOLE` | `true` turns on the console in the web UI. |
+| `DOCKGE_BASE_PATH` | Serve Dockge under a subpath, such as `/dockge`. |
+| `DOCKGE_API_KEY` | A REST API key without creating one in *Settings → API*. |
+| `DOCKGE_MCP_ENABLED` | `true` keeps the MCP server on. |
+
+### REST API
 
 The REST API lets other tools list and manage stacks on this instance and on all of its agents. It is off until a key exists: create one under *Settings → API*, or set `DOCKGE_API_KEY` in Dockge's environment. Only a hash of each key is stored, so a key is shown once, when it is created. A key can be made read-only, which allows GET requests only.
 
@@ -121,7 +141,7 @@ The endpoints and what they return follow the REST API of [finder39/dockge](http
 
 Errors come back as `{ "ok": false, "error": "..." }` with a matching status: 401 for a missing or wrong key, 403 for a write with a read-only key, 404 for a stack or agent that is not there, 409 for something already running or refused (such as stopping Dockge's own stack), and 502 or 504 when an agent cannot be reached or does not answer in time.
 
-## MCP server
+### MCP server
 
 Dockge can act as an [MCP](https://modelcontextprotocol.io) server, so Claude and other MCP clients can look after your stacks. It is off by default. Turn it on under *Settings → API*, or set `DOCKGE_MCP_ENABLED=true` in Dockge's environment. It also needs an API key, the same keys the REST API takes; a read-only key only gets the tools that change nothing.
 
@@ -150,22 +170,50 @@ Every tool that is about one stack takes `agent`, an agent's endpoint or name, t
 
 Browser-based clients send an `Origin` header, and requests from a page on another site are refused. To use one, such as the MCP Inspector, list its origin in `DOCKGE_MCP_ALLOWED_ORIGINS` (comma separated, for example `http://localhost:6274`).
 
-## 📖 Usage
+## Backups and recovery
 
-For general information about using Dockge, please refer to the [original project documentation](https://github.com/louislam/dockge).
+Everything Dockge keeps is in two folders on the host:
 
-## Multi-Server Setup
+- `./data` (mounted at `/app/data`): the SQLite database `dockge.db` with users, settings, agents, API keys and the update history, and the registry logins in `docker/config.json`.
+- `./stacks` (mounted at `/opt/stacks`): each stack's `compose.yaml`, `.env` and any data it keeps beside them, plus `.trash` for deleted stacks.
 
-If you're using Dockge with multiple agents, update the image to `f3nici/dockge:latest` on **all endpoints**.
+Back up both folders. Stop Dockge first (`docker compose stop`) for a consistent copy of the database; the stacks themselves keep running.
 
-## 📋 Release Notes
+To restore, put the folders back and start Dockge again.
+
+A lost password is reset on the server:
+
+```bash
+docker compose exec dockge npm run reset-password
+```
+
+## Development
+
+```bash
+npm ci
+npm run dev          # backend on 5001 and the Vite dev server
+npm run lint
+npm run check-ts
+npm test
+npm run build:frontend
+```
+
+`docker compose -f docker-compose.build.yml up -d --build` builds and runs the image from a checkout. `extra/smoke.sh <image>` checks a built image starts and answers.
+
+How this fork is built, and where it differs from the Fenici standard, is in [STANDARDS.md](STANDARDS.md), [CLAUDE.md](CLAUDE.md) and [docs/10-decisions.md](docs/10-decisions.md).
+
+### Release notes
 
 For detailed information about changes and updates, see the [releases page](https://github.com/f3nici/dockge/releases). [CHANGELOG.md](CHANGELOG.md) has the notes for each release.
 
 ### Publishing a release
 
-Releases publish themselves. Bump the version in `package.json`, add its `## VX.Y.Z` section to `CHANGELOG.md`, and merge to `master`. Once CI is green, the *Auto release* workflow tags that commit `VX.Y.Z`, publishes the release (the pull line, that version's changelog section and the merged pull requests) and starts the image build. A merge that leaves the version as it is only builds `f3nici/dockge:beta`.
+Releases publish themselves. Bump the version in `package.json`, add its `## VX.Y.Z` section to `CHANGELOG.md`, and merge to `master`. Once CI is green, the *Auto release* workflow tags that commit `VX.Y.Z`, publishes the release (the pull line, that version's changelog section and the merged pull requests) and starts the image build. A merge that leaves the version as it is only builds `beta` (and `beta-<short sha>`), once CI is green.
 
 Publishing a release by hand still works: *Releases → Draft a new release*, tag `VX.Y.Z` on `master`, *Publish release*. *Auto release* then sees the tag and does nothing.
 
-A release build the image for amd64, arm64 and armv7 and pushes it as the release tag and as `latest`. A release marked as a pre-release only gets its own tag. The *Build and Push Docker Image* run under *Actions* shows when it is done.
+A release build the image for amd64, arm64 and armv7 and pushes it as the release tag and as `latest`. A release marked as a pre-release only gets its own tag. The *Release* run under *Actions* shows when it is done. Images go to `ghcr.io/f3nici/dockge` and are mirrored to Docker Hub as `f3nici/dockge`.
+
+## Licence
+
+MIT, as upstream Dockge. See [LICENSE](LICENSE).
