@@ -78,7 +78,8 @@ Dockge):
 
 Account settings let a user add/remove passkeys, change password, and turn the
 authenticator code on or off (with recovery codes shown once). Passwords hashed with argon2id
-(bcrypt accepted where already used; rehash to argon2id on next sign-in). Session cookie:
+at 19 MiB memory, 2 passes, 1 lane (OWASP); an older bcrypt or scrypt hash still verifies and
+is rehashed to argon2id at that sign-in. Session cookie:
 HttpOnly, Secure when served over HTTPS, SameSite=Lax, rotated on sign-in.
 
 Fiscus and Munda get a password back (they were passkey only, D52). A user may still choose
@@ -105,6 +106,10 @@ Docker and the package manager.
 - **Version:** one source per repo (package.json / VERSION / version.js / CHANGELOG heading),
   existing tag styles kept (Dockge `V2.4.0`, sites `v1.0.0`, others `1.9.2`).
 - A release is a merged version bump with a CHANGELOG entry. Nothing to do by hand.
+- **When to release:** every 5 features merged since the last release. Until then `main`
+  ships as `:beta` only and the CHANGELOG's Unreleased section collects them. A security fix
+  is released straight away, with whatever else is unreleased. Fixes that are not security
+  wait for the next release.
 
 ## 6. Containers
 

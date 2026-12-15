@@ -5,7 +5,7 @@ import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { R } from "redbean-node";
 import { loginRateLimiter } from "../rate-limiter";
-import { generatePasswordHash, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
+import { generatePasswordHash, needsRehash, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
 import { User } from "../models/user";
 import { AccountSecurity } from "../account-security";
 import {
@@ -235,6 +235,13 @@ export class MainSocketHandler extends SocketHandler {
                         });
                         return;
                     }
+                }
+
+                // A password kept from before argon2id becomes argon2id now,
+                // while the plain password is at hand
+                if (needsRehash(user.password)) {
+                    user.password = await User.resetPassword(user.id, data.password);
+                    log.info("auth", `Password rehashed with argon2id for user ${data.username}`);
                 }
 
                 await server.afterLogin(socket, user);

@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import bcrypt from "bcryptjs";
 import { R } from "redbean-node";
 import {
     generateAuthenticationOptions,
@@ -12,6 +11,7 @@ import {
     type PublicKeyCredentialRequestOptionsJSON,
     type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
+import { generatePasswordHash, verifyPassword } from "./password-hash";
 import { generateSecret, matchStep, otpauthUri } from "./totp";
 import { ValidationError } from "./util-server";
 
@@ -23,11 +23,9 @@ import { ValidationError } from "./util-server";
  * fingerprint. The authenticator code is a second step after a password only.
  */
 
+// Recovery codes are hashed like passwords (argon2id, off the event loop).
+// One kept from before argon2id is bcrypt and still checks out.
 const RECOVERY_CODE_COUNT = 10;
-
-// Recovery codes carry 80 random bits, so the hash cost is not what protects
-// them, and ten compares at a high cost would hold the event loop
-const RECOVERY_CODE_COST = 10;
 
 export interface RelyingParty {
     rpID : string;
@@ -389,7 +387,7 @@ export class AccountSecurity {
             throw new ValidationError("authInvalidCode");
         }
         const codes = Array.from({ length: RECOVERY_CODE_COUNT }, generateRecoveryCode);
-        const hashes = await Promise.all(codes.map((c) => bcrypt.hash(normaliseRecoveryCode(c), RECOVERY_CODE_COST)));
+        const hashes = await Promise.all(codes.map((c) => generatePasswordHash(normaliseRecoveryCode(c))));
         await R.knex("user").where("id", userID).update({
             totp_enabled: true,
             totp_last_step: step,
@@ -454,7 +452,7 @@ export class AccountSecurity {
         }
         const candidate = normaliseRecoveryCode(token);
         for (let i = 0; i < hashes.length; i++) {
-            if (await bcrypt.compare(candidate, hashes[i])) {
+            if (await verifyPassword(candidate, hashes[i])) {
                 hashes.splice(i, 1);
                 await R.knex("user").where("id", userID).update({ totp_recovery_codes: JSON.stringify(hashes) });
                 return true;

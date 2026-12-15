@@ -2,6 +2,21 @@
 
 Release notes for each version, ready to paste into a GitHub release. The newest is first.
 
+## V2.5.1
+
+`docker pull ghcr.io/f3nici/dockge:V2.5.1`
+
+### Upgrading
+
+- Change the image to `ghcr.io/f3nici/dockge:V2.5.1` (or `f3nici/dockge:V2.5.1`), or pull `latest`, on the master and on every agent. Nothing else to do.
+- Your next sign-in with a password moves it to the new hash. Other devices signed in with "remember me" are asked to sign in once more after that.
+
+### Security
+
+- Passwords are hashed with argon2id (19 MiB memory, 2 passes, 1 lane, as OWASP suggests) in place of bcrypt. A bcrypt password still signs in and is rehashed at that sign-in, so nobody resets anything. New recovery codes for the authenticator are hashed the same way; ones already issued keep working.
+
+**Full Changelog**: https://github.com/f3nici/dockge/compare/V2.5.0...V2.5.1
+
 ## V2.5.0
 
 `docker pull ghcr.io/f3nici/dockge:V2.5.0`
