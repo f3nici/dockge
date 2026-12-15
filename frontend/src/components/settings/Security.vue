@@ -62,6 +62,8 @@
                         </button>
                     </div>
                 </form>
+
+                <SignInMethods />
             </template>
 
             <div class="my-4">
@@ -100,10 +102,12 @@
 
 <script>
 import Confirm from "../../components/Confirm.vue";
+import SignInMethods from "./SignInMethods.vue";
 
 export default {
     components: {
-        Confirm
+        Confirm,
+        SignInMethods,
     },
 
     data() {

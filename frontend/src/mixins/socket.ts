@@ -433,20 +433,17 @@ export default defineComponent({
          * @param {string} username Username to log in with
          * @param {string} password Password to log in with
          * @param {loginCB} callback Callback to call with result
+         * @param {string} token The authenticator or recovery code, when asked for
          * @returns {void}
          */
-        login(username : string, password : string, callback) {
+        login(username : string, password : string, callback, token? : string) {
             this.getSocket().emit("login", {
                 username,
                 password,
+                token,
             }, (res) => {
                 if (res.ok) {
-                    this.storage().token = res.token;
-                    this.socketIO.token = res.token;
-                    this.loggedIn = true;
-                    this.username = this.getJWTPayload()?.username;
-
-                    this.afterLogin();
+                    this.acceptToken(res.token);
 
                     // Trigger Chrome Save Password
                     history.pushState({}, "");
@@ -454,6 +451,19 @@ export default defineComponent({
 
                 callback(res);
             });
+        },
+
+        /**
+         * Keep the token a sign in returned and carry on as signed in
+         * @param {string} token JWT from the server
+         * @returns {void}
+         */
+        acceptToken(token : string) {
+            this.storage().token = token;
+            this.socketIO.token = token;
+            this.loggedIn = true;
+            this.username = this.getJWTPayload()?.username;
+            this.afterLogin();
         },
 
         /**
