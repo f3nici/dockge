@@ -4,7 +4,7 @@ export default defineComponent({
     data() {
         return {
             system: (window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light",
-            userTheme: localStorage.theme,
+            userTheme: localStorage.theme || "auto",
             fullWidthLog: localStorage.fullWidthLog === "true",
             statusPageTheme: "light",
             forceStatusPageTheme: false,
@@ -30,8 +30,9 @@ export default defineComponent({
             this.path = path;
         },
 
-        userTheme(to, from) {
+        userTheme(to) {
             localStorage.theme = to;
+            this.applyTheme();
         },
 
         fullWidthLog(to) {
@@ -45,7 +46,7 @@ export default defineComponent({
         theme(to, from) {
             document.body.classList.remove(from);
             document.body.classList.add(this.theme);
-            this.updateThemeColorMeta();
+            this.applyTheme();
         },
 
         userHeartbeatBar(to, from) {
@@ -59,26 +60,30 @@ export default defineComponent({
     },
 
     mounted() {
-        // Default Dark
-        if (! this.userTheme) {
-            this.userTheme = "dark";
-        }
+        // Auto follows the device until a fixed choice is made in Settings.
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+            this.system = e.matches ? "dark" : "light";
+        });
 
         document.body.classList.add(this.theme);
-        this.updateThemeColorMeta();
+        this.applyTheme();
     },
 
     methods: {
         /**
-         * Update the theme color meta tag
+         * Put the theme on <html> (data-theme for a fixed choice, data-bs-theme
+         * always) and the matching browser bar colour, as theme.js does at load
          * @returns {void}
          */
-        updateThemeColorMeta() {
-            if (this.theme === "dark") {
-                document.querySelector("#theme-color").setAttribute("content", "#161B22");
+        applyTheme() {
+            const root = document.documentElement;
+            if (this.userTheme === "light" || this.userTheme === "dark") {
+                root.setAttribute("data-theme", this.userTheme);
             } else {
-                document.querySelector("#theme-color").setAttribute("content", "#5cdd8b");
+                root.removeAttribute("data-theme");
             }
+            root.setAttribute("data-bs-theme", this.theme);
+            document.querySelector("#theme-color")?.setAttribute("content", this.theme === "dark" ? "#111214" : "#f3f5f7");
         }
     }
 });

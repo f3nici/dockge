@@ -400,5 +400,10 @@
     "imageFindTags": "Find matching tags",
     "imageTagsMatching": "Registry tags for this image: {tags}",
     "imageTagsNoMatch": "No matching tag among the {checked} newest of {total} version tags.",
-    "imageTagsUnavailable": "Couldn't ask the registry right now. It may be rate limited."
+    "imageTagsUnavailable": "Couldn't ask the registry right now. It may be rate limited.",
+    "Theme": "Theme",
+    "Auto": "Auto",
+    "Light": "Light",
+    "Dark": "Dark",
+    "themeDescription": "Auto follows your device's light or dark setting."
 }

@@ -31,54 +31,19 @@
             <div class="form-text">{{ $t("fullWidthLogDescription") }}</div>
         </div>
 
-        <div v-show="false" class="my-4">
-            <label for="timezone" class="form-label">{{ $t("Theme") }}</label>
+        <div class="my-4">
+            <label class="form-label">{{ $t("Theme") }}</label>
             <div>
-                <div
-                    class="btn-group"
-                    role="group"
-                    aria-label="Basic checkbox toggle button group"
-                >
-                    <input
-                        id="btncheck1"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="btn-check"
-                        name="theme"
-                        autocomplete="off"
-                        value="light"
-                    />
-                    <label class="btn btn-outline-primary" for="btncheck1">
-                        {{ $t("Light") }}
-                    </label>
-
-                    <input
-                        id="btncheck2"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="btn-check"
-                        name="theme"
-                        autocomplete="off"
-                        value="dark"
-                    />
-                    <label class="btn btn-outline-primary" for="btncheck2">
-                        {{ $t("Dark") }}
-                    </label>
-
-                    <input
-                        id="btncheck3"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="btn-check"
-                        name="theme"
-                        autocomplete="off"
-                        value="auto"
-                    />
-                    <label class="btn btn-outline-primary" for="btncheck3">
-                        {{ $t("Auto") }}
-                    </label>
+                <div class="segmented" role="radiogroup" :aria-label="$t('Theme')">
+                    <input id="theme-auto" v-model="$root.userTheme" type="radio" name="theme" value="auto" />
+                    <label for="theme-auto">{{ $t("Auto") }}</label>
+                    <input id="theme-light" v-model="$root.userTheme" type="radio" name="theme" value="light" />
+                    <label for="theme-light">{{ $t("Light") }}</label>
+                    <input id="theme-dark" v-model="$root.userTheme" type="radio" name="theme" value="dark" />
+                    <label for="theme-dark">{{ $t("Dark") }}</label>
                 </div>
             </div>
+            <div class="form-text">{{ $t("themeDescription") }}</div>
         </div>
     </div>
 </template>

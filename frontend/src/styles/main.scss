@@ -733,3 +733,6 @@ code {
 
 // Localization
 @import "localization.scss";
+
+// Fenici Material, last so it wins
+@import "fenici.scss";
