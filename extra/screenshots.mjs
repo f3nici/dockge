@@ -61,7 +61,7 @@ for (const theme of [ "light", "dark" ]) {
         await page.getByLabel("Username").fill(USER);
         await page.getByLabel("Password", { exact: true }).fill(PASS);
         await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        await page.getByLabel("Username").waitFor({ state: "detached" });
+        await page.locator("#floatingInput").waitFor({ state: "detached" });
 
         for (const [ name, path ] of Object.entries(SCREENS)) {
             await page.goto(BASE + path, { waitUntil: "networkidle" });
