@@ -1,0 +1,104 @@
+name: Screenshots
+
+# Pictures of the app for review on every pull request: first-run setup, the
+# sign-in page and a few screens in light and dark, desktop (1280x800) and
+# phone (390x844), from a fresh server run on the runner.
+# Uploaded as the "screenshots" artifact, and for a pull request from
+# this repository also force-pushed to the ci-screenshots branch (an orphan
+# branch holding only the latest set) so they can be fetched with git.
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Installed for this job only.
+  PLAYWRIGHT_VERSION: 1.63.0
+
+jobs:
+  screenshots:
+    name: Take screenshots
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build:frontend
+
+      - name: Run
+        env:
+          DOCKGE_PORT: '5001'
+          DOCKGE_DATA_DIR: ./shots-data/
+          DOCKGE_STACKS_DIR: ./shots-stacks
+        run: |
+          mkdir -p shots-data shots-stacks
+          npm start > serve.log 2>&1 &
+          for _ in $(seq 1 90); do
+            curl -fsS -o /dev/null http://localhost:5001/ && exit 0
+            sleep 1
+          done
+          cat serve.log
+          exit 1
+
+      - name: Take screenshots
+        run: node extra/screenshots.mjs http://localhost:5001 screenshots
+
+      - name: Server log
+        if: failure()
+        run: cat serve.log
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Push to the ci-screenshots branch
+    needs: screenshots
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshots
+          path: shots
+
+      - name: Push
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          cd shots
+          git init -q -b ci-screenshots
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Screenshots of $SHA"
+          git push -fq "https://x-access-token:${TOKEN}@github.com/${REPO}.git" ci-screenshots
