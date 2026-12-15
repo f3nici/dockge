@@ -144,6 +144,24 @@
                 </div>
             </div>
 
+            <!-- Trash -->
+            <div class="mb-4">
+                <label class="form-label" for="trashRetentionDays">
+                    {{ $t("trashRetentionDays") }}
+                </label>
+                <input
+                    id="trashRetentionDays"
+                    v-model.number="settings.trashRetentionDays"
+                    class="form-control"
+                    type="number"
+                    min="0"
+                    max="3650"
+                    step="1"
+                    placeholder="30"
+                />
+                <div class="form-text">{{ $t("trashRetentionDaysHint") }}</div>
+            </div>
+
             <!-- Default compose file for new stacks -->
             <div class="mb-4">
                 <label class="form-label" for="defaultComposeTemplate">

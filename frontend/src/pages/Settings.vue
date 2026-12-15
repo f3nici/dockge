@@ -84,6 +84,9 @@ export default {
                 registries: {
                     title: this.$t("registries"),
                 },
+                trash: {
+                    title: this.$t("trash"),
+                },
                 api: {
                     title: this.$t("api"),
                 },

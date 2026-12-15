@@ -86,6 +86,8 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 - **Scheduled Work on the Dashboard** - Each agent on the dashboard shows when it next checks for image updates, and when its stacks are next auto updated: for an agent, that is the master's next run, which covers every agent, or the agent's own schedule if it has one that comes first. Agents older than 2.2.0 show neither.
 - **Default Override File** - Settings → General can hold a default `compose.override.yaml` as well as a default `compose.yaml`. New stacks start with it in the override editor, so labels such as Caddy's can live there while the compose file stays as you copied it.
 - **MCP Server** - Claude and other MCP clients can list stacks, read their status, logs and compose files, and start, stop, restart and update them, on this instance and its agents. Off by default; see [MCP server](#mcp-server).
+- **Trash for Deleted Stacks** - Deleting a stack moves its folder into `.trash` in the stacks folder instead of removing it. *Settings → Trash* restores or removes them, and they go for good after 30 days, or however many days *Settings → General* says. 0 turns the trash off. Each agent keeps its own.
+- **Image Version** - Each running container shows the version its image's labels give, so a service on `latest` still says which release it runs. *Find matching tags* asks the registry which version tags point at the same image.
 
 ## REST API
 

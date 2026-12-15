@@ -33,6 +33,8 @@ import { NotificationManager } from "./notification-manager";
 import { SELF_HAND_OFF_NOTE, SelfStack, SelfStackError } from "./self-stack";
 import { UpdateHistory, UpdateRun } from "./update-history";
 import { UpdateTrigger } from "../common/types";
+import { Trash } from "./trash";
+import { findMatchingTags, ImageTagMatch, ImageVersion, imageVersionFromInspect } from "./image-version";
 
 /** The most log lines readLogs() reads per container */
 export const MAX_LOG_TAIL = 2000;
@@ -731,7 +733,13 @@ export class Stack {
         return exitCode;
     }
 
-    async delete(socket: DockgeSocket | undefined) : Promise<number> {
+    /**
+     * Take the stack down and remove its folder: into the trash, or for good
+     * when the trash is turned off.
+     * @param socket The socket to show the output to
+     * @returns The trash entry's id, or "" when the folder was removed for good
+     */
+    async delete(socket: DockgeSocket | undefined) : Promise<string> {
         await this.refuseIfSelf("delete", "down");
 
         const terminalName = getComposeTerminalName(socket?.endpoint ?? "", this.name);
@@ -740,13 +748,77 @@ export class Stack {
             throw new Error("Failed to delete, please check the terminal output for more information.");
         }
 
-        // Remove the stack folder
+        // Keep the folder in the trash, with any data beside the compose
+        // file, unless the trash is turned off
+        const retentionDays = await Trash.retentionDays();
+        if (retentionDays > 0) {
+            const id = await new Trash(this.server.stacksDir).add(this.path, this.name);
+            log.info("trash", `Stack ${this.name} moved to the trash as ${id}`);
+            return id;
+        }
+
         await fsAsync.rm(this.path, {
             recursive: true,
             force: true
         });
 
-        return exitCode;
+        return "";
+    }
+
+    /**
+     * The image one service runs, and the version its labels give. Read from
+     * the container, so it is the image actually running, not the one the
+     * compose file asks for.
+     * @param service The service's name
+     */
+    async imageVersion(service: string): Promise<ImageVersion> {
+        if (typeof service !== "string" || service === "" || service.startsWith("-")) {
+            throw new ValidationError("Invalid service name");
+        }
+
+        const ps = this.isManagedByDockge
+            ? await childProcessAsync.spawn("docker", [ "compose", "ps", "--all", "--format", "json", service ], {
+                cwd: this.path,
+                encoding: "utf-8",
+            })
+            : await childProcessAsync.spawn("docker", [ "compose", "-p", this.name, "ps", "--all", "--format", "json", service ], {
+                encoding: "utf-8",
+            });
+
+        // One JSON object a line, or one array, depending on the compose version
+        const text = ps.stdout?.toString().trim() ?? "";
+        const entries = text.startsWith("[") ? JSON.parse(text) : text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+        const container = entries.find((e: { Service?: string }) => e.Service === service);
+
+        if (!container?.ID) {
+            throw new ValidationError("This service has no container yet. Start it to see its image version.");
+        }
+
+        const imageId = (await childProcessAsync.spawn("docker", [ "inspect", "--format", "{{.Image}}", container.ID ], {
+            encoding: "utf-8",
+        })).stdout?.toString().trim() ?? "";
+
+        const inspect = JSON.parse((await childProcessAsync.spawn("docker", [ "image", "inspect", "--format", "json", imageId ], {
+            encoding: "utf-8",
+        })).stdout?.toString() || "[]");
+
+        if (!Array.isArray(inspect) || !inspect[0]) {
+            throw new Error("Docker did not describe the image " + imageId);
+        }
+
+        return imageVersionFromInspect(container.Image ?? "", inspect[0]);
+    }
+
+    /**
+     * The registry tags that point at the very image one service runs, e.g.
+     * "1.27.3" for a service on "nginx:latest".
+     * @param service The service's name
+     */
+    async findImageTags(service: string): Promise<ImageVersion & ImageTagMatch> {
+        const version = await this.imageVersion(service);
+        const match = await findMatchingTags(version.image, version.digests, Stack.imageRepository);
+        return { ...version,
+            ...match };
     }
 
     async getServiceStats(): Promise<Map<string, StatsData>> {

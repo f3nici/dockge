@@ -2,6 +2,22 @@
 
 Release notes for each version, ready to paste into a GitHub release. The newest is first.
 
+## V2.4.0
+
+`docker pull f3nici/dockge:V2.4.0`
+
+### Upgrading
+
+- Change the image to `f3nici/dockge:V2.4.0`, or pull `f3nici/dockge:latest`, on the master and on every agent. Nothing in `compose.yaml` has to change.
+- The trash and the image version need 2.4.0 on the host that runs the stack. Agents still on 2.3.0 keep working: their stacks are deleted straight away as before, and their containers show no version line.
+
+### New
+
+- **Trash for deleted stacks** (#98). Deleting a stack stops it as before, then moves its folder, data and all, into `.trash` inside the stacks folder instead of removing it. *Settings → Trash* lists what is there on each host, with Restore, Delete forever and Empty trash. Items are removed for good after 30 days; change that under *Settings → General*, where 0 turns the trash off. Turning it off never removes what is already in the trash. Each agent has its own trash and its own setting.
+- **Image version on each container** (#99). A running container shows the version its image says it is, from the OCI `org.opencontainers.image.version` label or linuxserver.io's `build_version`, so a service on `latest` still shows which release it runs. *Find matching tags* asks the registry which version tags point at the very same image, such as `1.27.3` and `1.27` for an `nginx:latest`.
+
+**Full Changelog**: https://github.com/f3nici/dockge/compare/V2.3.0...V2.4.0
+
 ## V2.3.0
 
 `docker pull f3nici/dockge:V2.3.0`

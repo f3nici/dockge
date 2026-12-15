@@ -45,6 +45,7 @@ const GENERAL_SETTING_KEYS = new Set([
     "autoUpdateDefault",
     "defaultComposeTemplate",
     "defaultComposeOverrideTemplate",
+    "trashRetentionDays",
 ]);
 
 /**

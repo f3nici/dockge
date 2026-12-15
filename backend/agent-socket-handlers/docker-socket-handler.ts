@@ -2,6 +2,7 @@ import { AgentSocketHandler } from "../agent-socket-handler";
 import { DockgeServer } from "../dockge-server";
 import { callbackError, callbackResult, checkLogin, DockgeSocket, socketTrigger, ValidationError } from "../util-server";
 import { Stack } from "../stack";
+import { Trash } from "../trash";
 import { AgentSocket } from "../../common/agent-socket";
 import { log } from "../log";
 import { AUTO_UPDATE_DEFAULT, LooseObject } from "../../common/util-common";
@@ -83,8 +84,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
                 const stack = await Stack.getStack(server, name);
 
+                let trashId : string;
                 try {
-                    await stack.delete(socket);
+                    trashId = await stack.delete(socket);
                 } catch (e) {
                     // Force rescan after failed delete to reflect actual state
                     server.sendStackList(false);
@@ -92,13 +94,103 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 // Force a full rescan (useCache=false) because a stack was removed
+                Stack.invalidateCache(name);
                 server.sendStackList(false);
+                callbackResult({
+                    ok: true,
+                    msg: trashId ? "stackMovedToTrash" : "Deleted",
+                    msgi18n: true,
+                    trashId,
+                }, callback);
+
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // The version of the image a service runs: from its labels, and on
+        // request the registry tags that point at it. New in 2.4.0.
+        for (const [ event, remote ] of [[ "getImageVersion", false ], [ "findImageTags", true ]] as const) {
+            agentSocket.on(event, async (stackName : unknown, serviceName : unknown, callback) => {
+                try {
+                    checkLogin(socket);
+                    if (typeof stackName !== "string" || typeof serviceName !== "string") {
+                        throw new ValidationError("Stack and service names must be strings");
+                    }
+                    const stack = await Stack.getStack(server, stackName);
+                    callbackResult({
+                        ok: true,
+                        imageVersion: remote ? await stack.findImageTags(serviceName) : await stack.imageVersion(serviceName),
+                    }, callback);
+                } catch (e) {
+                    callbackError(e, callback);
+                }
+            });
+        }
+
+        // The trash: deleted stacks, kept for the retention period. New in
+        // 2.4.0, so an older agent never answers these.
+        agentSocket.on("getTrash", async (callback) => {
+            try {
+                checkLogin(socket);
+                const retentionDays = await Trash.retentionDays();
+                callbackResult({
+                    ok: true,
+                    retentionDays,
+                    items: await new Trash(server.stacksDir).list(retentionDays),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("restoreTrash", async (id : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof id !== "string") {
+                    throw new ValidationError("Id must be a string");
+                }
+                const name = await new Trash(server.stacksDir).restore(id);
+                Stack.invalidateCache(name);
+                server.sendStackList(false);
+                callbackResult({
+                    ok: true,
+                    msg: "trashRestored",
+                    msgi18n: true,
+                    name,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        agentSocket.on("deleteTrash", async (id : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof id !== "string") {
+                    throw new ValidationError("Id must be a string");
+                }
+                await new Trash(server.stacksDir).remove(id);
                 callbackResult({
                     ok: true,
                     msg: "Deleted",
                     msgi18n: true,
                 }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
 
+        agentSocket.on("emptyTrash", async (callback) => {
+            try {
+                checkLogin(socket);
+                const count = await new Trash(server.stacksDir).empty();
+                callbackResult({
+                    ok: true,
+                    msg: "trashEmptied",
+                    msgi18n: true,
+                    count,
+                }, callback);
             } catch (e) {
                 callbackError(e, callback);
             }

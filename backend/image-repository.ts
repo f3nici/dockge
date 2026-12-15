@@ -161,6 +161,53 @@ export class ImageRepository {
      * the registries again. For the on-demand check, which somebody runs
      * precisely because they want to know what the registries have right now.
      */
+    /**
+     * The digest of the manifest a reference points at on its registry, for
+     * the image version lookup.
+     * @param ref Image reference, e.g. "caddy:2.8.4"
+     * @returns The digest; "" when the registry gave nothing for it; undefined
+     * when the registry cannot be asked now (no skopeo, or rate limited)
+     */
+    async remoteDigestOf(ref: string): Promise<string | undefined> {
+        try {
+            return await this.inspectRemoteDigest(ref);
+        } catch (e) {
+            log.debug("update", "Image '" + ref + "': could not read the remote digest: " + e);
+            return "";
+        }
+    }
+
+    /**
+     * The tags a repository has on its registry.
+     * @param repository Image reference without a tag, e.g. "ghcr.io/foo/bar"
+     * @returns The tags, or undefined when the registry cannot be asked now
+     */
+    async listRemoteTags(repository: string): Promise<string[] | undefined> {
+        if (this.isRateLimited(repository) || this.skopeoMissing) {
+            return undefined;
+        }
+
+        try {
+            const authArgs = RegistryCredentialManager.INSTANCE.skopeoAuthArgs();
+            const res = await childProcessAsync.spawn("skopeo", [ "list-tags", ...authArgs, "docker://" + repository ], {
+                encoding: "utf-8",
+                maxBuffer: 16 * 1024 * 1024,
+            });
+            const parsed = JSON.parse(res.stdout?.toString() || "{}");
+            return Array.isArray(parsed.Tags) ? parsed.Tags.filter((t: unknown) => typeof t === "string") : [];
+        } catch (e) {
+            if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+                this.skopeoMissing = true;
+                return undefined;
+            }
+            if (this.isRateLimitError(e)) {
+                this.startCooldown(repository, e);
+                return undefined;
+            }
+            throw e;
+        }
+    }
+
     forgetRemoteDigests() {
         this.remoteDigests.clear();
     }
