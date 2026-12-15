@@ -1,0 +1,133 @@
+# Auto release: publishes the GitHub release and the version image by itself.
+#
+# Every time CI goes green on master, this reads the app's version
+# from package.json. If that version has no tag yet, it tags the tested commit
+# VX.Y.Z, publishes the release (notes from that version's section of
+# CHANGELOG.md where it has one, then GitHub's list of merged pull requests) and starts
+# docker-image.yml to build and push the version image (f3nici/dockge:VX.Y.Z) and move latest.
+#
+# So a release is just: bump the version (and CHANGELOG.md) in a pull request
+# and merge it. A merge that leaves the version as it is publishes nothing new.
+#
+# Why the build is started here: GitHub never starts other workflows from
+# events made with a workflow's own token, so a release created by this
+# workflow does not fire `release: published`. Starting the build with
+# workflow_dispatch is the one way GitHub allows.
+#
+# Publishing a release by hand on the website still works as before; this
+# workflow then finds the tag and does nothing. Run it by hand (Actions >
+# Auto release > Run workflow, on master) to release a version whose run
+# was missed.
+name: Auto release
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+# Nothing by default; the job asks for exactly what it needs.
+permissions: {}
+
+# One at a time, never cancelled, so two merges can't race for one tag.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Only a green run for a push (a merge) to master, or a run by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release
+      actions: write # start the image build
+    steps:
+      - name: Check out the commit that was tested
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Release the version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Run this on master; releases are only made from master."
+            exit 1
+          fi
+
+          version=$(node -p "require('./package.json').version")
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]{1,32})?$'; then
+            echo "::error::Version \"$version\" in package.json is not a version number like 1.2.3."
+            exit 1
+          fi
+          tag="V$version"
+
+          # Already released, by hand or by an earlier run, under any spelling.
+          for t in "$version" "v$version" "V$version"; do
+            if gh api "repos/$GH_REPO/git/ref/tags/$t" --silent 2>/dev/null; then
+              echo "Version $version is already tagged ($t). Nothing to release."
+              echo "Version $version is already released as \`$t\`; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+
+          # A version like 1.2.0-rc.1 is a pre-release: it never moves latest.
+          prerelease=false latest=true
+          case "$version" in *-*) prerelease=true latest=false ;; esac
+
+          # That version's section of CHANGELOG.md, from its "## " heading to
+          # the next one. Headings like "## [1.2.0] - date", "## V1.2.0" and
+          # "## 1.2.0" all count.
+          : > notes.md
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$version" '
+              /^## / {
+                if (found) exit
+                line = $0
+                gsub(/[^0-9A-Za-z.-]+/, " ", line)
+                n = split(line, w, " ")
+                for (i = 1; i <= n; i++) {
+                  x = w[i]; sub(/^[vV]/, "", x)
+                  if (x == v) { found = 1; next }
+                }
+              }
+              found
+            ' CHANGELOG.md > section.md
+            sed '/./,$!d' section.md >> notes.md # without leading blank lines
+          fi
+          # Every release starts with the pull line, as the hand-made ones do.
+          if ! grep -q "docker pull f3nici/dockge:$tag" notes.md; then
+            { printf '`docker pull f3nici/dockge:%s`\n\n' "$tag"; cat notes.md; } > notes.tmp
+            mv notes.tmp notes.md
+          fi
+
+          # GitHub's list of merged pull requests goes under the notes.
+          args=(--target "$SHA" --title "$tag" --notes-file notes.md --generate-notes)
+          if [ "$prerelease" = true ]; then
+            args+=(--prerelease --latest=false)
+          fi
+          gh release create "$tag" "${args[@]}"
+          echo "Published release $tag at $SHA."
+
+          # Build and push the version image from the new tag.
+          gh workflow run docker-image.yml --ref "$tag" -f tag="$tag" -f latest="$latest"
+          echo "Started docker-image.yml for $tag."
+
+          {
+            echo "## Released $tag"
+            echo
+            echo "Commit \`$SHA\`. The image build (docker-image.yml) was started for \`$tag\`."
+          } >> "$GITHUB_STEP_SUMMARY"
