@@ -7,6 +7,7 @@ import { R } from "redbean-node";
 import { loginRateLimiter } from "../rate-limiter";
 import { generatePasswordHash, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
 import { User } from "../models/user";
+import { AccountSecurity } from "../account-security";
 import {
     callbackError,
     callbackResult,
@@ -210,6 +211,30 @@ export class MainSocketHandler extends SocketHandler {
                         msgi18n: true,
                     });
                     return;
+                }
+
+                // The authenticator code, when it is on: first ask for it,
+                // then check it (or a recovery code) before signing in
+                if (AccountSecurity.needsCode(user)) {
+                    if (typeof data.token !== "string" || !data.token.trim()) {
+                        callback({
+                            ok: false,
+                            tokenRequired: true,
+                            msg: "authTokenRequired",
+                            msgi18n: true,
+                        });
+                        return;
+                    }
+                    if (!await AccountSecurity.verifyCode(user.id, data.token)) {
+                        log.warn("auth", `Wrong authenticator code for user ${data.username}. IP=${clientIP}`);
+                        callback({
+                            ok: false,
+                            tokenRequired: true,
+                            msg: "authInvalidCode",
+                            msgi18n: true,
+                        });
+                        return;
+                    }
                 }
 
                 await server.afterLogin(socket, user);

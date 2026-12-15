@@ -46,6 +46,7 @@ import { RegistryCredentialManager } from "./registry-credentials";
 import { HostStatsMonitor } from "./host-stats";
 import { UpdateHistorySocketHandler } from "./socket-handlers/update-history-socket-handler";
 import { ApiKeySocketHandler } from "./socket-handlers/api-key-socket-handler";
+import { AccountSecuritySocketHandler } from "./socket-handlers/account-security-socket-handler";
 import { UpdateHistoryAgentSocketHandler } from "./agent-socket-handlers/update-history-socket-handler";
 import { SelfStack } from "./self-stack";
 import { UpdateHistory } from "./update-history";
@@ -76,6 +77,7 @@ export class DockgeServer {
         new ManageAgentSocketHandler(),
         new UpdateHistorySocketHandler(),
         new ApiKeySocketHandler(),
+        new AccountSecuritySocketHandler(),
     ];
 
     agentProxySocketHandler = new AgentProxySocketHandler();
