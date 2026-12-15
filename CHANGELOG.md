@@ -2,7 +2,20 @@
 
 Release notes for each version, ready to paste into a GitHub release. The newest is first.
 
-## Unreleased
+## V2.5.0
+
+`docker pull ghcr.io/f3nici/dockge:V2.5.0`
+
+### Upgrading
+
+- Change the image to `ghcr.io/f3nici/dockge:V2.5.0` (or `f3nici/dockge:V2.5.0` on Docker Hub), or pull `latest`, on the master and on every agent. The database update runs by itself on first start.
+- If you turn on the authenticator code, an agent that signs in with only a password is refused. Upgrade agents first, or leave the code off.
+
+### New
+
+- **Fenici look.** The same quiet Material style as the other Fenici apps, with Dockge's blue accent and the Geist font.
+- **Auto/Light/Dark** under *Settings → Appearance*. Auto follows the device and is the default.
+- **Passkeys and an authenticator code** under *Settings → Security*. Sign in with a passkey first, or the password as before. The authenticator code is off by default and comes with ten one-use recovery codes.
 
 ### Changed
 
@@ -13,7 +26,12 @@ Release notes for each version, ready to paste into a GitHub release. The newest
 ### Fixed
 
 - `npm run reset-password` works inside the container again; the image was missing the script.
+
+### Security
+
 - `semver` updated to 7.8.6 (and 6.3.2 where an older tool needs it) for a slow-regex flaw in version range parsing, and `tar` to 8.1.9.
+
+**Full Changelog**: https://github.com/f3nici/dockge/compare/V2.4.0...V2.5.0
 
 ## V2.4.0
 
