@@ -54,7 +54,7 @@
         "limiter-es6-compat": "~2.1.2",
         "promisify-child-process": "~4.1.2",
         "redbean-node": "~0.3.3",
-        "semver": "^7.7.1",
+        "semver": "^7.8.6",
         "socket.io": "~4.8.4",
         "socket.io-client": "~4.8.4",
         "timezones-list": "~3.0.3",
@@ -108,7 +108,7 @@
     },
     "overrides": {
         "ws": "^8.23.2",
-        "tar": "^8.1.8",
+        "tar": "^8.1.9",
         "lodash": "^4.18.1",
         "redbean-node": {
             "glob": "^10.5.0",
@@ -116,6 +116,10 @@
         },
         "@mapbox/node-pre-gyp": {
             "tar": "^7.5.24"
-        }
+        },
+        "make-dir": {
+            "semver": "^6.3.2"
+        },
+        "@tootallnate/once": "^2.0.1"
     }
 }

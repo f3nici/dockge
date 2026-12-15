@@ -13,6 +13,7 @@ Release notes for each version, ready to paste into a GitHub release. The newest
 ### Fixed
 
 - `npm run reset-password` works inside the container again; the image was missing the script.
+- `semver` updated to 7.8.6 (and 6.3.2 where an older tool needs it) for a slow-regex flaw in version range parsing, and `tar` to 8.1.9.
 
 ## V2.4.0
 
