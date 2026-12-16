@@ -26,6 +26,8 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 
 ### From f3nici/dockge (this fork)
 
+- **Fenici Look** - The same quiet Material style as the other Fenici apps, with Dockge's blue accent and the Geist font. Auto, Light or Dark under *Settings → Appearance*; Auto follows the device.
+- **Passkeys and an Authenticator Code** - Under *Settings → Security*. Sign in with a passkey first, or the password as before. The authenticator code is off by default and comes with ten one-use recovery codes. Passwords are hashed with argon2id.
 - **Terminal Copy/Paste** - Copy and paste support in the terminal interface
 - **[NTFY](https://ntfy.sh) Notification Support** - Monitor service and stack status changes
 - **Tagging with folders** - Add tags to stacks to place them into folders

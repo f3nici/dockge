@@ -17,6 +17,7 @@ const USER = "admin";
 const PASS = "screenshots-only-password";
 const SCREENS = {
     dashboard: "/",
+    stack: "/compose/web",
     appearance: "/settings/appearance",
     security: "/settings/security",
 };

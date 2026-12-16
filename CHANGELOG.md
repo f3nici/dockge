@@ -2,6 +2,10 @@
 
 Release notes for each version, ready to paste into a GitHub release. The newest is first.
 
+## Unreleased
+
+- README: screenshots of the current look, light and dark, desktop and phone, and the Fenici look, passkeys and the authenticator code under Features. The Screenshots workflow sets up a few made-up stacks first, so the pictures have something on them.
+
 ## V2.5.1
 
 `docker pull ghcr.io/f3nici/dockge:V2.5.1`
