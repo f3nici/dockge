@@ -53,6 +53,15 @@ jobs:
           DOCKGE_STACKS_DIR: ./shots-stacks
         run: |
           mkdir -p shots-data shots-stacks
+          # A few made-up stacks, two of them running, so the screens have something on them.
+          for s in web:nginx:alpine whoami:traefik/whoami:latest backups:alpine:latest; do
+            name=${s%%:*}; image=${s#*:}
+            mkdir -p "shots-stacks/$name"
+            printf 'services:\n  %s:\n    image: %s\n    restart: unless-stopped\n' "$name" "$image" > "shots-stacks/$name/compose.yaml"
+          done
+          printf '    command: sleep infinity\n' >> shots-stacks/backups/compose.yaml
+          (cd shots-stacks/web && docker compose up -d)
+          (cd shots-stacks/whoami && docker compose up -d)
           npm start > serve.log 2>&1 &
           for _ in $(seq 1 90); do
             curl -fsS -o /dev/null http://localhost:5001/ && exit 0

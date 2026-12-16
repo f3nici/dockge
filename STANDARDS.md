@@ -131,6 +131,14 @@ would be empty.
 README sections in this order: one-line summary, Features, Screenshots, Quick start (Docker
 Compose), Configuration, Backups and recovery, Development, Licence.
 
+**The README and its screenshots stay current.** A pull request that changes how a screen
+looks, adds or removes a feature, or changes how people sign in also updates the README's
+Features and the images in `docs/screenshots/`, in the same pull request. The Screenshots
+workflow takes the sign-in page and the main screens, light and dark, desktop and phone, on
+every pull request, with made-up data; copy the ones the README shows from that run (or the
+repo's own screenshot script). The README shows at least the sign-in page, the main screen in
+light and dark, and a phone. Everything in a screenshot is made up.
+
 ## 8. Licence
 
 PolyForm Noncommercial 1.0.0, `Copyright (c) 2026 Fenici`, with the short preamble Fiscus

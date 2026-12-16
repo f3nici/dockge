@@ -26,6 +26,8 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 
 ### From f3nici/dockge (this fork)
 
+- **Fenici Look** - The same quiet Material style as the other Fenici apps, with Dockge's blue accent and the Geist font. Auto, Light or Dark under *Settings → Appearance*; Auto follows the device.
+- **Passkeys and an Authenticator Code** - Under *Settings → Security*. Sign in with a passkey first, or the password as before. The authenticator code is off by default and comes with ten one-use recovery codes. Passwords are hashed with argon2id.
 - **Terminal Copy/Paste** - Copy and paste support in the terminal interface
 - **[NTFY](https://ntfy.sh) Notification Support** - Monitor service and stack status changes
 - **Tagging with folders** - Add tags to stacks to place them into folders
@@ -61,7 +63,42 @@ This fork includes all features from [hamphh/dockge](https://github.com/hamphh/d
 
 ## Screenshots
 
-Screenshots of this fork are in [docs/screenshots](docs/screenshots).
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard.png" alt="The home screen: stacks down the side, how many are active, the Docker Run box and the agents"></td>
+    <td width="50%"><img src="docs/screenshots/stack-dark.png" alt="A stack in dark mode: its containers, auto update, compose.yaml and the log"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Home</sub></td>
+    <td align="center"><sub>A stack, in dark</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/sign-in.png" alt="The sign-in page: a passkey first, or a username and password"></td>
+    <td width="50%"><img src="docs/screenshots/security.png" alt="Settings, Security: the password, passkeys and the authenticator code"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Sign in with a passkey, or a password</sub></td>
+    <td align="center"><sub>Passkeys and an authenticator code</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/phone-dashboard.png" alt="The home screen on a phone"></td>
+    <td width="33%"><img src="docs/screenshots/phone-stack-dark.png" alt="A stack on a phone in dark mode"></td>
+    <td width="33%"><img src="docs/screenshots/phone-appearance.png" alt="Settings, Appearance on a phone: Auto, Light or Dark"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>On a phone</sub></td>
+    <td align="center"><sub>A stack, in dark</sub></td>
+    <td align="center"><sub>Auto, Light or Dark</sub></td>
+  </tr>
+</table>
+
+<sub>Everything in these screenshots is made up. CI takes a fresh set, light and dark, desktop and phone, on every pull request.</sub>
 
 ## Quick start (Docker Compose)
 
