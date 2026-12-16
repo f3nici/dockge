@@ -39,7 +39,7 @@ describe("User.resetPassword", () => {
         // The bean is what a later R.store() would write back, and what
         // createJWT() hashes into the token, so a plaintext here is a real leak
         expect(user.password).not.toBe("correct horse battery staple");
-        expect(user.password.startsWith("$2")).toBe(true);
+        expect(user.password.startsWith("$argon2id$")).toBe(true);
         await expect(verifyPassword("correct horse battery staple", user.password)).resolves.toBe(true);
     });
 
@@ -60,7 +60,7 @@ describe("User.resetPassword", () => {
     it("returns the stored hash from the static helper", async () => {
         const hash = await User.resetPassword(7, "yet another password");
 
-        expect(hash.startsWith("$2")).toBe(true);
+        expect(hash.startsWith("$argon2id$")).toBe(true);
         await expect(verifyPassword("yet another password", hash)).resolves.toBe(true);
     });
 });

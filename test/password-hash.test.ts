@@ -1,15 +1,19 @@
 import { describe, it, expect } from "vitest";
+import bcrypt from "bcryptjs";
 import {
     SHAKE256_LENGTH,
     generatePasswordHash,
+    needsRehash,
     shake256,
     verifyPassword,
 } from "../backend/password-hash";
 
 describe("password hashing", () => {
-    it("generates a bcrypt hash that verifies against the original password", async () => {
+    it("generates an argon2id hash at OWASP's settings that verifies against the original password", async () => {
         const hash = await generatePasswordHash("super-secret");
         expect(hash).not.toBe("super-secret");
+        expect(hash.startsWith("$argon2id$v=19$m=19456,t=2,p=1$")).toBe(true);
+        expect(needsRehash(hash)).toBe(false);
         expect(await verifyPassword("super-secret", hash)).toBe(true);
     });
 
@@ -20,6 +24,23 @@ describe("password hashing", () => {
 
     it("produces a different hash each time (salted)", async () => {
         expect(await generatePasswordHash("same")).not.toBe(await generatePasswordHash("same"));
+    });
+
+    it("still verifies a bcrypt hash from before argon2id, and asks for it to be rehashed", async () => {
+        const old = await bcrypt.hash("super-secret", 10);
+        expect(await verifyPassword("super-secret", old)).toBe(true);
+        expect(await verifyPassword("wrong-password", old)).toBe(false);
+        expect(needsRehash(old)).toBe(true);
+    });
+
+    it("asks for an argon2id hash at weaker settings to be rehashed", () => {
+        expect(needsRehash("$argon2id$v=19$m=4096,t=3,p=1$c2FsdHNhbHQ$aGFzaGhhc2g")).toBe(true);
+    });
+
+    it("refuses an empty, unknown or broken hash rather than throwing", async () => {
+        expect(await verifyPassword("x", "")).toBe(false);
+        expect(await verifyPassword("x", "plaintext")).toBe(false);
+        expect(await verifyPassword("x", "$argon2id$broken")).toBe(false);
     });
 });
 
