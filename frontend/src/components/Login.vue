@@ -196,8 +196,10 @@ export default {
 .form-container {
     display: flex;
     align-items: center;
-    min-height: 100vh;
-    padding: 40px 16px;
+    // The sign-in sits in <main>, under the header, so 100vh here ran past the
+    // bottom of the window and showed a scrollbar. Fill <main>'s own height.
+    min-height: calc(100vh - 160px);
+    padding: 24px 16px;
 }
 
 .login-card {
