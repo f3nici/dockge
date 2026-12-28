@@ -4,11 +4,15 @@ import { defineComponent } from "vue";
 import jwtDecode from "jwt-decode";
 import { AgentSocket } from "../../../common/agent-socket";
 import { AgentData, HostStatsData, ScheduleStatusData, SimpleStackData } from "../../../common/types";
-import { StackFilter, StackStatusInfo } from "../../../common/util-common";
+import { formatInTimezone, StackFilter, StackStatusInfo } from "../../../common/util-common";
+import { answerIfOffline } from "../../../common/offline-emit";
 import { basePathFromURL, socketIOPath } from "../../../common/base-path";
 import { forgetConsoleTabID } from "../util-frontend";
 
 let socket : Socket;
+
+/** Set at the first connect; see answerIfOffline() */
+let hasConnected = false;
 
 /**
  * What a bound terminal has to offer this mixin. The Terminal component binds
@@ -237,6 +241,7 @@ export default defineComponent({
 
             socket.on("connect", () => {
                 console.log("Connected to the socket server");
+                hasConnected = true;
 
                 clearTimeout(connectingMsgTimeout);
                 this.socketIO.connecting = false;
@@ -412,7 +417,23 @@ export default defineComponent({
         },
 
         emitAgent(endpoint : string, eventName : string, ...args : unknown[]) {
+            // Answered here, with a plain message the user can retry from,
+            // rather than held by socket.io and sent late
+            if (answerIfOffline(args, this.getSocket().connected, hasConnected)) {
+                return;
+            }
             this.getSocket().emit("agent", endpoint, eventName, ...args);
+        },
+
+        /**
+         * A time as Dockge's configured time zone writes it, whatever zone
+         * this browser is in.
+         * @param time An instant: Date, epoch milliseconds or ISO string
+         * @param format A dayjs format
+         * @returns The formatted time
+         */
+        formatServerTime(time : Date | number | string | null | undefined, format = "YYYY-MM-DD HH:mm") : string {
+            return formatInTimezone(time, this.info.serverTimezone, format);
         },
 
         /**

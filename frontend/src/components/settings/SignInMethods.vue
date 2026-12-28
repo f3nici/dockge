@@ -7,7 +7,7 @@
         <ul v-if="passkeys.length" class="list-group mb-3">
             <li v-for="passkey in passkeys" :key="passkey.id" class="list-group-item d-flex align-items-center">
                 <div class="flex-grow-1">
-                    <div>{{ passkey.name }}</div>
+                    <div class="user-text" dir="auto">{{ passkey.name }}</div>
                     <div class="form-text mt-0">
                         {{ $t("passkeyAdded", [ formatDate(passkey.createdAt) ]) }}
                         <template v-if="passkey.lastUsedAt">
@@ -35,7 +35,7 @@
         <form v-if="action === 'add'" class="mb-3" @submit.prevent="addPasskey">
             <div class="mb-3">
                 <label for="passkey-name" class="form-label">{{ $t("passkeyName") }}</label>
-                <input id="passkey-name" v-model="passkeyName" type="text" class="form-control" maxlength="100" :placeholder="$t('passkeyNamePlaceholder')" />
+                <input id="passkey-name" v-model="passkeyName" type="text" class="form-control" maxlength="100" dir="auto" :placeholder="$t('passkeyNamePlaceholder')" />
             </div>
             <div class="mb-3">
                 <label for="passkey-password" class="form-label">{{ $t("Current Password") }}</label>
@@ -170,10 +170,10 @@ export default {
 
         /**
          * @param {string} iso ISO date
-         * @returns {string} The date, as the browser writes dates
+         * @returns {string} The date in Dockge's configured time zone
          */
         formatDate(iso) {
-            return new Date(iso).toLocaleDateString();
+            return this.$root.formatServerTime(iso, "YYYY-MM-DD");
         },
 
         /**

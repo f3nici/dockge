@@ -606,8 +606,10 @@ export class DockgeServer {
         let hasUpdate;
         let latestVersion;
         let latestRelease;
+        let serverTimezone;
 
         if (!hideVersion) {
+            serverTimezone = await this.getTimezone();
             versionProperty = packageJSON.version;
             isContainer = (process.env.DOCKGE_IS_CONTAINER === "1");
             hasUpdate = checkVersion.hasUpdate;
@@ -622,8 +624,9 @@ export class DockgeServer {
             latestVersion,
             latestRelease,
             primaryHostname: await Settings.get("primaryHostname"),
-            //serverTimezone: await this.getTimezone(),
-            //serverTimezoneOffset: this.getTimezoneOffset(),
+            // The zone the pages show times in, so a browser elsewhere does
+            // not show its own
+            serverTimezone,
         });
     }
 

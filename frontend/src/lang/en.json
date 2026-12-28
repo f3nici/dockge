@@ -449,5 +449,9 @@
     "recoveryCodesLeft": "{0} recovery codes left.",
     "On": "On",
     "turnOn": "Turn on",
-    "turnOff": "Turn off"
+    "turnOff": "Turn off",
+    "connectionLostTryAgain": "No connection to Dockge. Check your network, then try again.",
+    "usernameEmpty": "Username can't be empty.",
+    "passwordOnlySpaces": "Password can't be only spaces.",
+    "clipboardBlocked": "This browser blocked access to the clipboard. Paste with Ctrl+Shift+V (Cmd+V on a Mac) instead, or allow clipboard access for this site."
 }

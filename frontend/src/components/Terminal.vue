@@ -496,7 +496,10 @@ export default {
                     this.pasteText(text);
                 }
             } catch (error) {
+                // Usually the browser's clipboard permission was refused. The
+                // menu was already suppressed, so say how to paste instead.
                 console.error("Failed to read from clipboard:", error);
+                this.$root.toastError("clipboardBlocked");
             }
         },
 

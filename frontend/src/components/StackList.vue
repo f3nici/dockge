@@ -73,7 +73,7 @@
                         <font-awesome-icon v-show="closedAgents.get(agent.endpoint)" icon="chevron-circle-right" />
                         <font-awesome-icon v-show="!closedAgents.get(agent.endpoint)" icon="chevron-circle-down" />
                     </span>
-                    <span>{{ getAgentName(agent.endpoint) }}</span>
+                    <span class="user-text" dir="auto">{{ getAgentName(agent.endpoint) }}</span>
                 </div>
 
                 <!-- Tag groups -->
@@ -90,7 +90,7 @@
                                 <font-awesome-icon v-show="closedTags.get(agent.endpoint + '_' + tagGroup.tag) === false" icon="chevron-down" />
                             </span>
                             <font-awesome-icon icon="folder" class="me-1" />
-                            <span>{{ tagGroup.tag }}</span>
+                            <span class="user-text" dir="auto">{{ tagGroup.tag }}</span>
                         </div>
 
                         <!-- Stacks in this tag group -->

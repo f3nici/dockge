@@ -56,7 +56,7 @@
                             <template v-for="entry in entries" :key="entryKey(entry)">
                                 <tr class="entry" :class="{ open: openKey === entryKey(entry) }" @click="toggle(entry)">
                                     <td :title="entry.startedAt">{{ formatTime(entry.startedAt) }}</td>
-                                    <td v-if="multipleAgents">{{ $root.getAgentName(entry.endpoint) }}</td>
+                                    <td v-if="multipleAgents" class="user-text" dir="auto">{{ $root.getAgentName(entry.endpoint) }}</td>
                                     <td>
                                         {{ entry.stackName }}
                                         <span v-if="entry.serviceName" class="text-muted">/ {{ entry.serviceName }}</span>
@@ -97,7 +97,6 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import dayjs from "dayjs";
 import { ALL_ENDPOINTS } from "../../../common/util-common";
 import { UPDATE_TRIGGERS, UpdateHistoryEntry } from "../../../common/types";
 
@@ -264,7 +263,7 @@ export default defineComponent({
         },
 
         formatTime(time : string) : string {
-            return dayjs(time).format("YYYY-MM-DD HH:mm:ss");
+            return this.$root.formatServerTime(time, "YYYY-MM-DD HH:mm:ss");
         },
 
         formatDuration(ms : number | null) : string {

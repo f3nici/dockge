@@ -52,7 +52,7 @@
 
                 <form @submit.prevent="submit">
                     <div class="form-floating">
-                        <input id="floatingInput" v-model="username" type="text" class="form-control" placeholder="Username" autocomplete="username webauthn" required>
+                        <input id="floatingInput" v-model="username" type="text" class="form-control" placeholder="Username" autocomplete="username webauthn" maxlength="255" dir="auto" required>
                         <label for="floatingInput">{{ $t("Username") }}</label>
                     </div>
 
@@ -106,6 +106,20 @@ export default {
         };
     },
 
+    watch: {
+        // A dropped connection means the answer is never coming, so the
+        // buttons are given back for another try
+        "$root.socketIO.connected"(connected) {
+            if (!connected && this.processing) {
+                this.processing = false;
+                this.res = {
+                    ok: false,
+                    msg: "connectionLostTryAgain",
+                };
+            }
+        },
+    },
+
     mounted() {
         document.title += " - Login";
     },
@@ -120,6 +134,19 @@ export default {
          * @returns {void}
          */
         submit() {
+            // A second press, or Enter, before the first has answered
+            if (this.processing) {
+                return;
+            }
+
+            if (!this.$root.socketIO.connected) {
+                this.res = {
+                    ok: false,
+                    msg: "connectionLostTryAgain",
+                };
+                return;
+            }
+
             this.processing = true;
 
             this.$root.login(this.username, this.password, (res) => {
@@ -137,6 +164,9 @@ export default {
          * @returns {Promise<void>}
          */
         async passkeyLogin() {
+            if (this.processing) {
+                return;
+            }
             this.processing = true;
             this.res = null;
             const socket = this.$root.getSocket();

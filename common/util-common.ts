@@ -18,6 +18,36 @@ export interface LooseObject {
     [key: string]: any
 }
 
+/**
+ * Write a time in a given zone, so every browser shows the same clock as the
+ * server, whichever zone the browser itself is in.
+ * @param time An instant: a Date, epoch milliseconds or an ISO string
+ * @param zone An IANA zone, such as Australia/Perth. Without one (an agent
+ * that has not said yet) the browser's own zone is used.
+ * @param format A dayjs format
+ * @returns The formatted time, or "" for a missing or invalid time
+ */
+export function formatInTimezone(time : Date | number | string | null | undefined, zone : string | undefined, format = "YYYY-MM-DD HH:mm") : string {
+    if (time === null || time === undefined || time === "") {
+        return "";
+    }
+
+    const instant = dayjs(time);
+    if (!instant.isValid()) {
+        return "";
+    }
+
+    if (zone) {
+        try {
+            return instant.tz(zone).format(format);
+        } catch (e) {
+            // An unknown zone name: fall through to the browser's own
+        }
+    }
+
+    return instant.format(format);
+}
+
 export interface BaseRes {
     ok: boolean;
     msg?: string;

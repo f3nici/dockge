@@ -32,8 +32,8 @@
                 </thead>
                 <tbody>
                     <tr v-for="key in keys" :key="key.id">
-                        <td>
-                            {{ key.name }}
+                        <td class="user-text">
+                            <span dir="auto">{{ key.name }}</span>
                             <div class="form-text mt-0"><code>{{ key.prefix }}…</code> · {{ formatTime(key.createdAt) }}</div>
                         </td>
                         <td>
@@ -57,7 +57,7 @@
 
             <div class="mb-3">
                 <label class="form-label" for="apiKeyName">{{ $t("apiKeyName") }}</label>
-                <input id="apiKeyName" v-model="form.name" class="form-control" maxlength="64" required :placeholder="$t('apiKeyNamePlaceholder')" />
+                <input id="apiKeyName" v-model="form.name" class="form-control" maxlength="64" dir="auto" required :placeholder="$t('apiKeyNamePlaceholder')" />
             </div>
 
             <div class="form-check form-switch mb-1">
@@ -113,7 +113,6 @@
 </template>
 
 <script>
-import dayjs from "dayjs";
 import Confirm from "../Confirm.vue";
 
 export default {
@@ -244,7 +243,7 @@ export default {
         },
 
         formatTime(time) {
-            return dayjs(time).format("YYYY-MM-DD HH:mm");
+            return this.$root.formatServerTime(time);
         },
     },
 };

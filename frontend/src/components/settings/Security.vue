@@ -4,7 +4,7 @@
             <!-- Change Password -->
             <template v-if="!settings.disableAuth">
                 <p>
-                    {{ $t("Current User") }}: <strong>{{ $root.username }}</strong>
+                    {{ $t("Current User") }}: <strong class="user-text" dir="auto">{{ $root.username }}</strong>
                     <button v-if="! settings.disableAuth" id="logout-btn" class="btn btn-danger ms-4 me-2 mb-2" @click="$root.logout">{{ $t("Logout") }}</button>
                 </p>
 
@@ -34,6 +34,7 @@
                             type="password"
                             class="form-control"
                             autocomplete="new-password"
+                            maxlength="1024"
                             required
                         />
                     </div>
@@ -49,6 +50,7 @@
                             class="form-control"
                             :class="{ 'is-invalid': invalidPassword }"
                             autocomplete="new-password"
+                            maxlength="1024"
                             required
                         />
                         <div class="invalid-feedback">
@@ -57,7 +59,7 @@
                     </div>
 
                     <div>
-                        <button class="btn btn-primary" type="submit">
+                        <button class="btn btn-primary" type="submit" :disabled="savingPassword">
                             {{ $t("Update Password") }}
                         </button>
                     </div>
@@ -113,6 +115,7 @@ export default {
     data() {
         return {
             invalidPassword: false,
+            savingPassword: false,
             password: {
                 currentPassword: "",
                 newPassword: "",
@@ -137,22 +140,44 @@ export default {
         "password.repeatNewPassword"() {
             this.invalidPassword = false;
         },
+
+        // The answer is never coming once the connection drops
+        "$root.socketIO.connected"(connected) {
+            if (!connected) {
+                this.savingPassword = false;
+            }
+        },
     },
 
     methods: {
         /** Check new passwords match before saving them */
         savePassword() {
+            if (this.savingPassword) {
+                return;
+            }
             if (this.password.newPassword !== this.password.repeatNewPassword) {
                 this.invalidPassword = true;
+            } else if (!this.$root.socketIO.connected) {
+                this.$root.toastError("connectionLostTryAgain");
             } else {
+                this.savingPassword = true;
                 this.$root
                     .getSocket()
                     .emit("changePassword", this.password, (res) => {
+                        this.savingPassword = false;
                         this.$root.toastRes(res);
                         if (res.ok) {
                             this.password.currentPassword = "";
                             this.password.newPassword = "";
                             this.password.repeatNewPassword = "";
+
+                            // The old token no longer matches the password, so
+                            // without this the next reconnect signed this
+                            // browser out as well as the others
+                            if (typeof res.token === "string") {
+                                this.$root.storage().token = res.token;
+                                this.$root.socketIO.token = res.token;
+                            }
                         }
                     });
             }

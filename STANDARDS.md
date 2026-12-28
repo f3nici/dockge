@@ -4,15 +4,15 @@ One way to build, ship and look, across everything Sebastian makes. Agreed 15 De
 Where a repo's own docs/10-decisions file disagrees, this file wins for the areas it covers;
 record the change there as a new decision that points here.
 
-Applies to: Pitlane, CareLane, Fiscus, Munda, Dockge (fork), Familywebs, Fenici Family Care
-site, Fenici blog. Vigilo is the reference for conventions but is not being converted.
+Applies to: Pitlane, CareLane, Fiscus, Munda, Loquor, Dockge (fork), Familywebs, Fenici Family
+Care site, Fenici blog. Vigilo is the reference for conventions but is not being converted.
 
 ## 1. Stacks (two, on purpose)
 
 | Kind | Stack | Repos |
 | --- | --- | --- |
 | Node app | Vue 3 + Vite, Express, Drizzle + SQLite (better-sqlite3), Tailwind with CSS-variable tokens, Vitest, ESLint flat config + Prettier | Pitlane, CareLane |
-| Python app | FastAPI, Jinja2 + HTMX, SQLAlchemy 2 + Alembic, SQLite, plain CSS tokens, pytest, ruff + mypy + djlint, hashed lockfile | Fiscus, Munda |
+| Python app | FastAPI, Jinja2 + HTMX, SQLAlchemy 2 + Alembic, SQLite, plain CSS tokens, pytest, ruff + mypy + djlint, hashed lockfile | Fiscus, Munda, Loquor |
 | Exceptions | Familywebs stays React + Vite; Dockge keeps upstream's structure (Vue + Bootstrap) so upstream merges stay easy; the two sites stay static HTML (FFC) and Astro (blog) | |
 
 No stack changes without a new decision. New apps pick one of the two.
@@ -40,6 +40,7 @@ components; CareLane's `src/assets/main.css` + `tailwind.config.js` is the Tailw
 | Fiscus | `#1d5fd6` cobalt | as now |
 | CareLane | `#6750a4` violet | was cobalt, same as Fiscus |
 | Munda | `#2e7656` green | as now |
+| Loquor | `#8e3a87` plum | was cobalt, same as Fiscus |
 | Pitlane | `#c2410c` orange | darker shade of the brand orange `#ff6b35` so white text passes AA; brand orange stays for logo |
 | Dockge | `#1f6fb2` blue | from upstream `#74c2ff`, darkened for AA in light; `#74c2ff` in dark |
 | Familywebs | `#0f6e6e` teal | as the Dec redesign |
@@ -65,7 +66,7 @@ layouts; they are public pages, not app screens.
 ## 4. Sign in: CareLane's
 
 One login page, the same everywhere an app has accounts (Pitlane, CareLane, Fiscus, Munda,
-Dockge):
+Loquor, Dockge):
 
 1. App name and icon, one card, centred.
 2. **Sign in with a passkey** (primary button, first).
@@ -149,3 +150,55 @@ changes also MIT. Image label `org.opencontainers.image.licenses=PolyForm-Noncom
 
 Australian English in every user-facing string. No em dashes. Comments and commit messages
 short and factual. A validation error reaches a user in plain words, never a library's.
+
+## 10. Edge cases
+
+Every app is checked against these before a release, and each has a test where it can. Added
+28 Dec 2026 from a list of cases AI-built apps tend to miss.
+
+**Input** (every form, server side as well as in the browser):
+- Empty, whitespace-only and emoji text: trimmed, then refused if empty, with a plain message.
+  An emoji or non-Latin name or username saves and shows correctly.
+- Very long text (a 5,000 word note or bio): a server-side length cap on every text field,
+  a clear message when over it, and long words wrap instead of widening the page.
+- Password of only spaces is refused; spaces inside a password are kept as typed, never
+  trimmed.
+- Signing up or creating the same thing twice (double click, two tabs, same username in
+  another case): one record, a plain "already exists" message, enforced by a unique index.
+  Submit buttons disable while the request runs.
+- Deleting a user, then creating one with the same name: works, and the new account sees
+  none of the old one's data, passkeys or sessions.
+- Private relay and plus emails (`name+tag@`, Apple's hide-my-email): accepted where an
+  email is asked for. No app may need an email to sign in or recover (section 4).
+
+**Time:** dates are stored as UTC instants, or as plain local dates where the thing is a
+calendar day (a bill due date, a shift date). Shown in the app's configured time zone
+(`TZ`, default `Australia/Perth`), never the server's or the browser's by accident. A test
+covers a date near midnight and a month end.
+
+**Two devices:** the same login in two browsers works. An edit made on one and then another
+on a stale page does not silently undo the first (version or updated-at check, or last write
+shown). Changing a password ends the other sessions.
+
+**Connection:** on a slow or dropped connection, a request shows it is working, fails with a
+plain message and a retry, and never saves twice. Live screens (sockets, HTMX polling)
+reconnect by themselves. Pages work with throttled network (DevTools "Slow 3G").
+
+**Screens:**
+- Browser zoom at 200% and large system text: nothing cut off or overlapping, no sideways
+  scroll at 320px wide.
+- Phone in portrait and landscape, tablets, and wide desktop: the layout holds at each.
+- Right-to-left text (Arabic) inside fields and lists shows in the right order (`dir="auto"`
+  on user text) and does not break the layout. Full RTL translation is not needed.
+- Dark mode per section 3.
+
+**Browser permissions:** where an app asks for the camera, microphone, notifications or
+location, saying no (or the device having none) shows what to do next and the rest of the app
+keeps working.
+
+**Back and refresh:** the back button or a refresh mid-flow (setup, a multi-step form,
+sign-in code step) never submits twice or leaves a half-made record. First-run setup that is
+quit part way can be started again cleanly.
+
+Not applicable: payments (no app takes money), native-app items (airplane mode toggles,
+rotation lock, foldable hinges) beyond the screen checks above.

@@ -5,7 +5,7 @@
             <h1 v-else class="mb-3">
                 <Uptime :stack="stack" :pill="true" /> {{ stack.name }}
                 <span v-if="agentCount > 1 && endpoint !== ''" class="agent-name">
-                    ({{ agentName }})
+                    (<bdi class="user-text">{{ agentName }}</bdi>)
                 </span>
             </h1>
 
@@ -94,7 +94,7 @@
                 <div class="d-flex align-items-start gap-2">
                     <div class="d-flex flex-wrap gap-1 flex-grow-1">
                         <span v-for="(tag, index) in stack.tags" :key="index" class="badge bg-info d-flex align-items-center gap-1">
-                            {{ tag }}
+                            <span class="user-text" dir="auto">{{ tag }}</span>
                             <font-awesome-icon icon="times" class="tag-remove" @click="removeTag(index)" />
                         </span>
                         <span v-if="!stack.tags || stack.tags.length === 0" class="text-muted" style="font-size: 12px;">No tags</span>
@@ -109,6 +109,8 @@
                             v-model="newTag"
                             type="text"
                             class="form-control"
+                            maxlength="64"
+                            dir="auto"
                             placeholder="Enter tag name..."
                             @keyup.enter="addTag"
                         />
@@ -1095,7 +1097,27 @@ export default defineComponent({
             });
         },
 
+        /**
+         * The arguments that end a save or deploy: the revision this page
+         * loaded, then the callback. Older agents send no revision
+         * and read their callback from that position, so they get none.
+         * @param {boolean} isAdd Whether the stack is being created
+         * @param {Function} callback The answer
+         * @returns {Array} The trailing arguments
+         */
+        saveArgs(isAdd, callback) {
+            if (!isAdd && typeof this.stack.revision === "string") {
+                return [ this.stack.revision, callback ];
+            }
+            return [ callback ];
+        },
+
         deployStack() {
+            // A second press, or Enter, before the first has answered
+            if (this.processing) {
+                return;
+            }
+
             if (this.composeDocument.services.isEmpty()) {
                 this.$root.toastError("No services found in compose.yaml");
                 return;
@@ -1116,31 +1138,43 @@ export default defineComponent({
             // Ahead of the deploy: docker compose merges the override file as it
             // brings the stack up, so it has to be on disk by then
             this.withComposeOverrideSaved((isAdd) => {
-                this.$root.emitAgent(this.stack.endpoint, "deployStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, (res) => {
+                this.$root.emitAgent(this.stack.endpoint, "deployStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, ...this.saveArgs(isAdd, (res) => {
                     this.stopComposeAction();
                     this.$root.toastRes(res);
+
+                    // Sent back whenever the files were written, also when
+                    // docker then failed, so the next try is not refused
+                    if (typeof res.revision === "string") {
+                        this.stack.revision = res.revision;
+                    }
 
                     if (res.ok) {
                         this.isEditMode = false;
                         this.$router.push(this.url);
                     }
-                });
+                }));
             }, () => this.stopComposeAction());
         },
 
         saveStack() {
+            if (this.processing) {
+                return;
+            }
             this.processing = true;
 
             this.withComposeOverrideSaved((isAdd) => {
-                this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, (res) => {
+                this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, isAdd, ...this.saveArgs(isAdd, (res) => {
                     this.processing = false;
                     this.$root.toastRes(res);
 
                     if (res.ok) {
+                        if (typeof res.revision === "string") {
+                            this.stack.revision = res.revision;
+                        }
                         this.isEditMode = false;
                         this.$router.push(this.url);
                     }
-                });
+                }));
             }, () => {
                 this.processing = false;
             });
@@ -1179,15 +1213,21 @@ export default defineComponent({
                 return;
             }
 
-            this.$root.emitAgent(this.stack.endpoint, "saveStackOverride", this.stack.name, override, (res) => {
+            this.$root.emitAgent(this.stack.endpoint, "saveStackOverride", this.stack.name, override, ...this.saveArgs(false, (res) => {
                 if (!res.ok) {
                     this.$root.toastRes(res);
                     onError();
                     return;
                 }
 
+                // Writing the override moved the revision; the save that
+                // follows is checked against the new one
+                if (typeof res.revision === "string") {
+                    this.stack.revision = res.revision;
+                }
+
                 next(false);
-            });
+            }));
         },
 
         /**

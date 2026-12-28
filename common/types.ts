@@ -165,6 +165,13 @@ export type StackData = SimpleStackData & {
      */
     composeOverrideYAML?: string,
     composeOverrideFileName?: string,
+
+    /**
+     * Fingerprint of the compose file, .env and override as they were read.
+     * Sent back with a save so one made from a stale page is refused. Absent
+     * from older agents, which do not check it.
+     */
+    revision?: string,
 }
 
 export type AgentData = {

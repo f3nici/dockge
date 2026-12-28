@@ -8,14 +8,58 @@ import { log } from "../log";
 import { AUTO_UPDATE_DEFAULT, LooseObject } from "../../common/util-common";
 import { UPDATE_TRIGGERS, UpdateTrigger } from "../../common/types";
 
+/**
+ * The revision a save was sent with, if any
+ * @param revision What the client sent
+ * @returns The revision, or undefined when none was sent
+ */
+function checkRevisionArg(revision : unknown) : string | undefined {
+    if (revision === undefined || revision === null) {
+        return undefined;
+    }
+    if (typeof(revision) !== "string") {
+        throw new ValidationError("Revision must be a string");
+    }
+    return revision;
+}
+
+/**
+ * A callback that also carries the stack's new revision, when there is one
+ * @param callback The client's callback
+ * @param revision The revision now on disk
+ * @returns The callback to answer with
+ */
+function withRevision(callback : unknown, revision : string | undefined) : unknown {
+    if (typeof(callback) !== "function" || revision === undefined) {
+        return callback;
+    }
+    const answer = callback as (result : LooseObject) => void;
+    return (result : LooseObject) => answer({
+        ...result,
+        revision,
+    });
+}
+
 export class DockerSocketHandler extends AgentSocketHandler {
     create(socket : DockgeSocket, server : DockgeServer, agentSocket : AgentSocket) {
         // Do not call super.create()
 
-        agentSocket.on("deployStack", async (name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, callback) => {
+        // The revision is optional and comes before the callback, which
+        // socket.io always passes last: an older browser sends none
+        agentSocket.on("deployStack", async (name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, revision : unknown, callback? : unknown) => {
+            if (typeof revision === "function") {
+                callback = revision;
+                revision = undefined;
+            }
+
+            // Set once the files are written, and sent back even when the
+            // deploy then fails: the page's next try is not stale
+            let savedRevision : string | undefined;
+
             try {
                 checkLogin(socket);
-                const stack = await this.saveStack(server, name, composeYAML, composeENV, isAdd);
+                const stack = await this.saveStack(server, name, composeYAML, composeENV, isAdd, revision);
+                savedRevision = stack.revision;
                 await stack.deploy(socket);
                 // Force a full rescan (useCache=false) because a new stack on disk
                 // won't be in the cached managedStackList yet
@@ -24,21 +68,29 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     ok: true,
                     msg: "Deployed",
                     msgi18n: true,
+                    revision: savedRevision,
                 }, callback);
                 this.joinLogs(stack, socket);
             } catch (e) {
-                callbackError(e, callback);
+                callbackError(e, withRevision(callback, savedRevision));
             }
         });
 
-        agentSocket.on("saveStack", async (name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, callback) => {
+        agentSocket.on("saveStack", async (name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, revision : unknown, callback? : unknown) => {
+            if (typeof revision === "function") {
+                callback = revision;
+                revision = undefined;
+            }
+
             try {
                 checkLogin(socket);
-                await this.saveStack(server, name, composeYAML, composeENV, isAdd);
+                const stack = await this.saveStack(server, name, composeYAML, composeENV, isAdd, revision);
                 callbackResult({
                     ok: true,
                     msg: "Saved",
                     msgi18n: true,
+                    // So the next save from this page is not taken as stale
+                    revision: stack.revision,
                 }, callback);
                 // Force a full rescan (useCache=false) because a new stack on disk
                 // won't be in the cached managedStackList yet
@@ -51,9 +103,16 @@ export class DockerSocketHandler extends AgentSocketHandler {
         // Kept apart from saveStack rather than added to its arguments: the
         // callback there is positional, so a new parameter would break every
         // agent that has not been upgraded yet
-        agentSocket.on("saveStackOverride", async (name : unknown, composeOverrideYAML : unknown, callback) => {
+        agentSocket.on("saveStackOverride", async (name : unknown, composeOverrideYAML : unknown, revision : unknown, callback? : unknown) => {
+            if (typeof revision === "function") {
+                callback = revision;
+                revision = undefined;
+            }
+
             try {
                 checkLogin(socket);
+
+                const expected = checkRevisionArg(revision);
 
                 if (typeof(name) !== "string") {
                     throw new ValidationError("Name must be a string");
@@ -64,12 +123,13 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const stack = await Stack.getStack(server, name);
-                await stack.saveComposeOverride(composeOverrideYAML);
+                const newRevision = await stack.saveComposeOverride(composeOverrideYAML, expected);
 
                 callbackResult({
                     ok: true,
                     msg: "Saved",
                     msgi18n: true,
+                    revision: newRevision,
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);
@@ -845,7 +905,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
         }
     }
 
-    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown) : Promise<Stack> {
+    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, revision? : unknown) : Promise<Stack> {
         // Check types
         if (typeof(name) !== "string") {
             throw new ValidationError("Name must be a string");
@@ -860,8 +920,10 @@ export class DockerSocketHandler extends AgentSocketHandler {
             throw new ValidationError("isAdd must be a boolean");
         }
 
+        const expected = checkRevisionArg(revision);
+
         const stack = new Stack(server, name, composeYAML, composeENV);
-        await stack.save(isAdd);
+        await stack.save(isAdd, expected);
 
         // Invalidate the cache for this stack so subsequent reads get fresh data from disk
         Stack.invalidateCache(name);

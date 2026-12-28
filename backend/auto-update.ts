@@ -103,9 +103,14 @@ export class AutoUpdateManager {
 
         const cronPattern = (await Settings.get("autoUpdateCron")) || AUTO_UPDATE_DEFAULT_CRON;
 
+        // The zone the settings page says the pattern runs in. Croner used
+        // the process's own zone, which only matched when TZ was set.
+        const timezone = await this.server.getTimezone();
+
         try {
             this.job = new Cron(cronPattern, {
                 protect: true, // Skip a run if the previous one is still going
+                timezone,
             }, () => {
                 this.runNow(undefined, { trigger: "scheduled" }).catch((e) => log.error("auto-update", e));
             });

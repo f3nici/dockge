@@ -547,3 +547,11 @@ textarea.form-control {
         bottom: calc(72px + env(safe-area-inset-bottom));
     }
 }
+
+// Text people type (names, tags): a long word wraps instead of widening the
+// page. Used with dir="auto" so Arabic or Hebrew reads in its own order.
+.user-text {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    min-width: 0;
+}
