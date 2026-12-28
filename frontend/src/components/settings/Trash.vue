@@ -4,7 +4,7 @@
 
         <div v-for="endpoint in endpoints" :key="endpoint" class="mb-4 trash-endpoint">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <strong>{{ $root.getAgentName(endpoint) }}</strong>
+                <strong class="user-text" dir="auto">{{ $root.getAgentName(endpoint) }}</strong>
                 <div class="d-flex gap-2">
                     <button
                         class="btn btn-sm btn-outline-primary"
@@ -101,7 +101,6 @@
 </template>
 
 <script>
-import dayjs from "dayjs";
 import { BModal } from "bootstrap-vue-next";
 
 /** An agent older than 2.4.0 never answers the trash events */
@@ -244,10 +243,10 @@ export default {
         /**
          * A time for display
          * @param {number} ms Milliseconds since the epoch
-         * @returns {string} The local time
+         * @returns {string} The time in Dockge's configured time zone
          */
         formatTime(ms) {
-            return dayjs(ms).format("YYYY-MM-DD HH:mm");
+            return this.$root.formatServerTime(ms);
         },
     },
 };

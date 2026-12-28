@@ -23,17 +23,17 @@
                 </div>
 
                 <div class="form-floating mt-3">
-                    <input id="floatingInput" v-model="username" type="text" class="form-control" :placeholder="$t('Username')" required data-cy="username-input">
+                    <input id="floatingInput" v-model="username" type="text" class="form-control" :placeholder="$t('Username')" maxlength="255" dir="auto" autocomplete="username" required data-cy="username-input">
                     <label for="floatingInput">{{ $t("Username") }}</label>
                 </div>
 
                 <div class="form-floating mt-3">
-                    <input id="floatingPassword" v-model="password" type="password" class="form-control" :placeholder="$t('Password')" required data-cy="password-input">
+                    <input id="floatingPassword" v-model="password" type="password" class="form-control" :placeholder="$t('Password')" maxlength="1024" autocomplete="new-password" required data-cy="password-input">
                     <label for="floatingPassword">{{ $t("Password") }}</label>
                 </div>
 
                 <div class="form-floating mt-3">
-                    <input id="repeat" v-model="repeatPassword" type="password" class="form-control" :placeholder="$t('Repeat Password')" required data-cy="password-repeat-input">
+                    <input id="repeat" v-model="repeatPassword" type="password" class="form-control" :placeholder="$t('Repeat Password')" maxlength="1024" autocomplete="new-password" required data-cy="password-repeat-input">
                     <label for="repeat">{{ $t("Repeat Password") }}</label>
                 </div>
 
@@ -56,7 +56,13 @@ export default {
         };
     },
     watch: {
-
+        // A dropped connection means the answer is never coming, so the
+        // button is given back for another try
+        "$root.socketIO.connected"(connected) {
+            if (!connected) {
+                this.processing = false;
+            }
+        },
     },
     mounted() {
         // TODO: Check if it is a database setup
@@ -73,22 +79,43 @@ export default {
          * @returns {void}
          */
         submit() {
-            this.processing = true;
-
-            if (this.password !== this.repeatPassword) {
-                this.$root.toastError("PasswordsDoNotMatch");
-                this.processing = false;
+            if (this.processing) {
                 return;
             }
 
-            this.$root.getSocket().emit("setup", this.username, this.password, (res) => {
+            // The server checks these too; this only saves a round trip.
+            // The password is never trimmed.
+            const username = this.username.trim();
+            if (!username) {
+                this.$root.toastError("usernameEmpty");
+                return;
+            }
+
+            if (!this.password.trim()) {
+                this.$root.toastError("passwordOnlySpaces");
+                return;
+            }
+
+            if (this.password !== this.repeatPassword) {
+                this.$root.toastError("PasswordsDoNotMatch");
+                return;
+            }
+
+            if (!this.$root.socketIO.connected) {
+                this.$root.toastError("connectionLostTryAgain");
+                return;
+            }
+
+            this.processing = true;
+
+            this.$root.getSocket().emit("setup", username, this.password, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
 
                 if (res.ok) {
                     this.processing = true;
 
-                    this.$root.login(this.username, this.password, () => {
+                    this.$root.login(username, this.password, () => {
                         this.processing = false;
                         this.$router.push("/");
                     });

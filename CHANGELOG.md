@@ -4,6 +4,15 @@ Release notes for each version, ready to paste into a GitHub release. The newest
 
 ## Unreleased
 
+- Saving or deploying a stack from a page that is out of date (the stack was saved from another browser, or its files were edited on disk, since the page loaded) is refused with "This changed on another device, reload to see it", instead of silently undoing the other change. The compose file, .env and override are all covered.
+- After changing your password, this browser stays signed in through a dropped connection. Other browsers are still signed out, as before.
+- With the connection down, a save, deploy or other request now fails at once with "No connection to Dockge. Check your network, then try again." It used to be held and sent on reconnect, where it failed as "not logged in" or ran after you had already pressed it again. The sign-in and setup buttons come back after a dropped connection instead of staying greyed out.
+- Deploy, Save, Sign in, Create (setup) and Update Password ignore a second press while the first is still running.
+- Setup trims the username and refuses an empty one, or a password of only spaces, in plain words. Spaces inside a password are kept. Sign in finds the account when the username is typed with a stray space.
+- Length limits on the server: username 255, new password 1024, agent name 255, agent URL 2048, tags 64 each and 50 per stack. Repeated tags are dropped.
+- Times on the update history, trash, API keys, passkeys and dashboard are shown in Dockge's configured time zone rather than the browser's. The auto update schedule now runs in that zone too: before, it used the server process's zone, which differed from what Settings showed when the zone was set there and not by `TZ`.
+- Names, tags and usernames wrap instead of widening the page, and right-to-left text in them shows in the right order.
+- Right-click paste in a terminal says how to paste when the browser blocks clipboard access, instead of doing nothing.
 - The sign-in page no longer shows a vertical scrollbar on a normal-sized window. It sized itself to the whole window and sat under the header, so it always ran past the bottom (#111).
 - README: screenshots of the current look, light and dark, desktop and phone, and the Fenici look, passkeys and the authenticator code under Features. The Screenshots workflow sets up a few made-up stacks first, so the pictures have something on them.
 

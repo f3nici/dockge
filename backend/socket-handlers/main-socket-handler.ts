@@ -17,7 +17,7 @@ import {
     JWTDecoded,
     ValidationError
 } from "../util-server";
-import { passwordStrength } from "check-password-strength";
+import { checkNewPassword, cleanText, MAX_USERNAME_LENGTH } from "../validation";
 import dayjs from "dayjs";
 import jwt from "jsonwebtoken";
 import { Settings } from "../settings";
@@ -65,21 +65,12 @@ export class MainSocketHandler extends SocketHandler {
         // Setup
         socket.on("setup", async (username, password, callback) => {
             try {
-                // Checked before the strength gate rather than left to bcrypt:
-                // passwordStrength() answers "undefined" for a non-string, which
-                // is not "Too weak", so the gate was simply skipped and the
-                // request died further down on an internal bcrypt error.
-                if (typeof(username) !== "string" || !username.trim()) {
-                    throw new Error("Username is required");
-                }
-
-                if (typeof(password) !== "string") {
-                    throw new Error("Password must be a string");
-                }
-
-                if (passwordStrength(password).value === "Too weak") {
-                    throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
-                }
+                // Settled before anything else: passwordStrength() answers
+                // "undefined" for a non-string, which is not "Too weak", so the
+                // gate was simply skipped. The username is trimmed and capped,
+                // the password is kept exactly as typed.
+                const cleanUsername = cleanText(username, "Username", MAX_USERNAME_LENGTH);
+                checkNewPassword(password);
 
                 // Claimed before anything is awaited: two setups sent at once
                 // would otherwise both count no users, and both create one
@@ -94,7 +85,7 @@ export class MainSocketHandler extends SocketHandler {
                     }
 
                     const user = R.dispense("user");
-                    user.username = username.trim();
+                    user.username = cleanUsername;
                     user.password = await generatePasswordHash(password);
                     await R.store(user);
 
@@ -270,24 +261,22 @@ export class MainSocketHandler extends SocketHandler {
                     throw new Error("Invalid new password");
                 }
 
-                // See the setup handler: a non-string slips past the strength
-                // check, so its type is settled first
-                if (typeof(password.newPassword) !== "string") {
-                    throw new Error("Password must be a string");
-                }
-
-                if (passwordStrength(password.newPassword).value === "Too weak") {
-                    throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
-                }
+                // See the setup handler
+                checkNewPassword(password.newPassword);
 
                 let user = await doubleCheckPassword(socket, password.currentPassword);
                 await user.resetPassword(password.newPassword);
 
+                // Every other browser signed in as this user is sent back to
+                // the sign-in page; their tokens no longer match the hash
                 server.disconnectAllSocketClients(user.id, socket.id);
 
+                // This browser keeps going. Its own token stopped matching too,
+                // so without a new one the next reconnect signed it out.
                 callback({
                     ok: true,
                     msg: "Password has been updated successfully.",
+                    token: User.createJWT(user, server.jwtSecret),
                 });
 
             } catch (e) {
@@ -427,13 +416,15 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
 
                 const nextRun = server.autoUpdateManager.nextRun();
+                const timezone = await server.getTimezone();
 
+                // Written in the zone named beside them, not the process's own
                 callback({
                     ok: true,
-                    timezone: await server.getTimezone(),
-                    timezoneOffset: server.getTimezoneOffset(),
-                    serverTime: dayjs().format("YYYY-MM-DD HH:mm:ss"),
-                    nextRun: nextRun ? dayjs(nextRun).format("YYYY-MM-DD HH:mm:ss") : null,
+                    timezone,
+                    timezoneOffset: dayjs().tz(timezone).format("Z"),
+                    serverTime: dayjs().tz(timezone).format("YYYY-MM-DD HH:mm:ss"),
+                    nextRun: nextRun ? dayjs(nextRun).tz(timezone).format("YYYY-MM-DD HH:mm:ss") : null,
                     enabled: !!(await Settings.get("autoUpdateEnabled")),
                     // What stacks without x-dockge.auto-update currently do
                     defaultBehaviour: await AutoUpdateManager.getDefaultBehaviour(),
@@ -659,9 +650,17 @@ export class MainSocketHandler extends SocketHandler {
             return null;
         }
 
-        const user = await R.findOne("user", " username = ? AND active = 1 ", [
+        let user = await R.findOne("user", " username = ? AND active = 1 ", [
             username,
         ]) as User;
+
+        // Setup stores the username trimmed, so a stray space typed at sign in
+        // still finds it. Tried second, in case an older install kept one.
+        if (!user && username.trim() !== username) {
+            user = await R.findOne("user", " username = ? AND active = 1 ", [
+                username.trim(),
+            ]) as User;
+        }
 
         if (user && await verifyPassword(password, user.password)) {
             return user;

@@ -1,9 +1,10 @@
 import { DockgeServer } from "./dockge-server";
 import fs, { promises as fsAsync } from "fs";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { log } from "./log";
 import yaml from "yaml";
 import { DockgeSocket, fileExists, ValidationError } from "./util-server";
+import { cleanTags } from "./validation";
 import path from "path";
 import {
     acceptedComposeFileNames,
@@ -38,6 +39,9 @@ import { findMatchingTags, ImageTagMatch, ImageVersion, imageVersionFromInspect 
 
 /** The most log lines readLogs() reads per container */
 export const MAX_LOG_TAIL = 2000;
+
+/** What a save from a stale page is refused with */
+export const STALE_EDIT_MESSAGE = "This changed on another device, reload to see it";
 
 /** The most log text readLogs() hands back, in characters; the oldest is cut */
 const MAX_LOG_BYTES = 256 * 1024;
@@ -142,6 +146,47 @@ export class Stack {
         this._composeOverrideFileName = undefined;
     }
 
+    /**
+     * A short fingerprint of a stack's editable files.
+     * @param composeYAML The compose file
+     * @param composeENV The .env
+     * @param composeOverrideYAML The override file
+     * @returns Hex digest, the same for the same contents
+     */
+    static revisionOf(composeYAML : string, composeENV : string, composeOverrideYAML : string) : string {
+        return createHash("sha256")
+            .update(JSON.stringify([ composeYAML, composeENV, composeOverrideYAML ]))
+            .digest("hex")
+            .substring(0, 16);
+    }
+
+    /**
+     * The fingerprint of the files as this Stack holds them.
+     */
+    get revision() : string {
+        return Stack.revisionOf(this.composeYAML, this.composeENV, this.composeOverrideYAML);
+    }
+
+    /**
+     * Refuse a save made from a page that loaded an older copy.
+     *
+     * Read fresh from disk, so a save from another browser, or an edit made
+     * outside Dockge, counts. Nothing is checked when no revision is given:
+     * the API, the MCP tools and older browsers do not send one.
+     * @param expected The revision the page loaded
+     * @throws ValidationError when the files have changed since
+     */
+    protected checkRevision(expected : string | undefined) : void {
+        if (expected === undefined) {
+            return;
+        }
+
+        const onDisk = new Stack(this.server, this.name);
+        if (onDisk.revision !== expected) {
+            throw new ValidationError(STALE_EDIT_MESSAGE);
+        }
+    }
+
     static notificationManager: NotificationManager = new NotificationManager();
 
     constructor(server: DockgeServer, name: string, composeYAML?: string, composeENV?: string) {
@@ -184,6 +229,7 @@ export class Stack {
             composeENV: this.composeENV,
             composeOverrideYAML: this.composeOverrideYAML,
             composeOverrideFileName: this.composeOverrideFileName,
+            revision: this.revision,
             primaryHostname,
             services: Object.fromEntries(this._services),
         };
@@ -372,12 +418,35 @@ export class Stack {
      * back through saveStack(), and a stack that never had one must not end up
      * with an empty file that docker compose would still merge.
      * @param content The override file's new contents
+     * @param expectedRevision The revision the page loaded, if it sent one
+     * @returns The new revision, when the save was checked against one
      */
-    async saveComposeOverride(content : string) : Promise<void> {
+    async saveComposeOverride(content : string, expectedRevision? : string) : Promise<string | undefined> {
         if (!this.isManagedByDockge) {
             throw new ValidationError("Stack is not managed by Dockge");
         }
 
+        // Under the same lock as save(), so the check and the write cannot be
+        // split by a save from another browser
+        return Stack.withSaveLock(this.name, async () => {
+            this.checkRevision(expectedRevision);
+            await this.writeComposeOverride(content);
+
+            // What the page should send with the save that follows. Only a
+            // page that sent a revision has a use for it.
+            if (expectedRevision === undefined) {
+                return undefined;
+            }
+            this.clearFileCache();
+            return this.revision;
+        });
+    }
+
+    /**
+     * The body of {@link saveComposeOverride}, which holds the save lock.
+     * @param content The override file's new contents
+     */
+    private async writeComposeOverride(content : string) : Promise<void> {
         const filePath = path.join(this.path, this.composeOverrideFileName);
         const trimmed = content.trim();
 
@@ -632,20 +701,15 @@ export class Stack {
      * Update tags for this stack
      */
     async updateTags(tags: string[]) : Promise<void> {
-        // Validate tags
-        if (!Array.isArray(tags)) {
-            throw new ValidationError("Tags must be an array");
-        }
+        // Trimmed, blanks dropped, each capped, checked before anything loads
+        const cleaned = cleanTags(tags);
 
         // Load existing metadata first so we don't clobber other fields
         if (!this._tagsLoaded) {
             this.loadMetadata();
         }
 
-        // Filter out empty tags and trim whitespace
-        this._tags = tags
-            .map(tag => tag.trim())
-            .filter(tag => tag.length > 0);
+        this._tags = cleaned;
 
         this._tagsLoaded = true;
         await this.saveMetadata();
@@ -655,7 +719,7 @@ export class Stack {
  * Save the stack to the disk
  * @param isAdd
  */
-    async save(isAdd : boolean) {
+    async save(isAdd : boolean, expectedRevision? : string) {
         // Taking the path is what rejects a name that would escape the stacks
         // directory, and it is the same value every write below lands on
         // (validate() also enforces the name charset).
@@ -665,7 +729,13 @@ export class Stack {
         // saves clobbering each other's scratch files, but .env and the compose
         // file are shared no matter what they are called: overlapping saves had
         // one deleting the .env the other was validating against.
-        return Stack.withSaveLock(this.name, () => this.saveUnlocked(isAdd));
+        return Stack.withSaveLock(this.name, () => {
+            // A new stack has nothing to be stale against
+            if (!isAdd) {
+                this.checkRevision(expectedRevision);
+            }
+            return this.saveUnlocked(isAdd);
+        });
     }
 
     /**

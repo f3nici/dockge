@@ -32,7 +32,7 @@
                         <div class="shadow-box big-padding">
                             <div class="d-flex justify-content-between align-items-center">
                                 <div class="d-flex align-items-baseline">
-                                    <h4 class="me-2">{{ getAgentName(agent) }}</h4>
+                                    <h4 class="me-2 user-text" dir="auto">{{ getAgentName(agent) }}</h4>
 
                                     <!-- Edit Name  -->
                                     <font-awesome-icon class="ms-3 action-icon" icon="pen-to-square" @click="editAgentName(agent)" />
@@ -81,7 +81,7 @@
 
                             <!-- Edit Dialog -->
                             <BModal v-model="showEditAgentNameDialog[agent.endpoint]" :title="!!endpoint ? endpoint : 'Master'" :no-close-on-backdrop="true" :close-on-esc="true" :okTitle="$t('Update Name')" okVariant="primary" @ok="updateAgentName(agent, editAgentNewName[agent.endpoint])">
-                                <input :id="'nameUpdate' + agent.endpoint" v-model="editAgentNewName[agent.endpoint]" type="text" class="form-control">
+                                <input :id="'nameUpdate' + agent.endpoint" v-model="editAgentNewName[agent.endpoint]" type="text" class="form-control" maxlength="255" dir="auto">
                             </BModal>
 
                             <!-- Remove Agent Dialog -->
@@ -111,7 +111,7 @@
 
                             <div class="mb-3">
                                 <label for="name" class="form-label">{{ $t("Friendly Name") }}</label>
-                                <input id="name" v-model="newAgent.name" type="text" class="form-control" optional>
+                                <input id="name" v-model="newAgent.name" type="text" class="form-control" maxlength="255" dir="auto" optional>
                             </div>
                         </form>
                     </BModal>
@@ -136,7 +136,6 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import dayjs from "dayjs";
 import { AgentData, HostStatsData, ScheduleStatusData, SimpleStackData } from "../../../common/types";
 import { StackFilter, StackStatusInfo } from "../../../common/util-common";
 
@@ -273,10 +272,11 @@ export default defineComponent({
 
         /**
          * @param time An ISO timestamp, or null
-         * @returns The time in the browser's timezone, or that nothing is scheduled
+         * @returns The time in Dockge's configured time zone, or that
+         * nothing is scheduled
          */
         formatScheduleTime(time: string | null): string {
-            return time ? dayjs(time).format("YYYY-MM-DD HH:mm") : this.$t("notScheduled");
+            return time ? this.$root.formatServerTime(time) : this.$t("notScheduled");
         },
 
         getAgentRouteLink(agent) {

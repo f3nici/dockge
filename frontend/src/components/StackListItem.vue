@@ -5,7 +5,7 @@
             <span class="me-2">{{ stack.name }}</span>
             <font-awesome-icon v-if="stack.started && stack.recreateNecessary" icon="rocket" class="notification-icon me-2" />
             <font-awesome-icon v-if="stack.started && stack.imageUpdatesAvailable" icon="arrow-up" class="notification-icon me-2" />
-            <div v-if="agentCount > 1" class="endpoint">{{ endpointDisplay }}</div>
+            <div v-if="agentCount > 1" class="endpoint user-text" dir="auto">{{ endpointDisplay }}</div>
         </div>
     </router-link>
 </template>

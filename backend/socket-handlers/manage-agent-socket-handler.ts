@@ -3,6 +3,7 @@ import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { callbackError, callbackResult, checkLogin, DockgeSocket } from "../util-server";
 import { LooseObject } from "../../common/util-common";
+import { cleanText, MAX_AGENT_NAME_LENGTH, MAX_AGENT_URL_LENGTH } from "../validation";
 
 export class ManageAgentSocketHandler extends SocketHandler {
 
@@ -13,11 +14,13 @@ export class ManageAgentSocketHandler extends SocketHandler {
                 log.debug("manage-agent-socket-handler", "addAgent");
                 checkLogin(socket);
 
-                if (typeof(requestData) !== "object") {
+                if (!requestData || typeof(requestData) !== "object") {
                     throw new Error("Data must be an object");
                 }
 
                 let data = requestData as LooseObject;
+                data.url = cleanText(data.url, "Dockge URL", MAX_AGENT_URL_LENGTH);
+                data.name = cleanText(data.name, "Friendly name", MAX_AGENT_NAME_LENGTH, false);
                 let manager = socket.instanceManager;
                 await manager.test(data.url, data.username, data.password);
                 await manager.add(data.url, data.username, data.password, data.name);
@@ -70,13 +73,18 @@ export class ManageAgentSocketHandler extends SocketHandler {
         });
 
         // updateAgent
-        socket.on("updateAgent", async (url : string, updatedName : string, callback : unknown) => {
+        socket.on("updateAgent", async (url : unknown, updatedName : unknown, callback : unknown) => {
             try {
                 log.debug("manage-agent-socket-handler", "updateAgent url:" + url + "updatedName: " + updatedName);
                 checkLogin(socket);
 
+                if (typeof(url) !== "string") {
+                    throw new Error("URL must be a string");
+                }
+                const name = cleanText(updatedName, "Friendly name", MAX_AGENT_NAME_LENGTH, false);
+
                 let manager = socket.instanceManager;
-                await manager.update(url, updatedName);
+                await manager.update(url, name);
 
                 server.disconnectAllSocketClients(undefined, socket.id);
                 manager.sendAgentList();
