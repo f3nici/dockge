@@ -418,8 +418,10 @@ export class Stack {
      * back through saveStack(), and a stack that never had one must not end up
      * with an empty file that docker compose would still merge.
      * @param content The override file's new contents
+     * @param expectedRevision The revision the page loaded, if it sent one
+     * @returns The new revision, when the save was checked against one
      */
-    async saveComposeOverride(content : string, expectedRevision? : string) : Promise<string> {
+    async saveComposeOverride(content : string, expectedRevision? : string) : Promise<string | undefined> {
         if (!this.isManagedByDockge) {
             throw new ValidationError("Stack is not managed by Dockge");
         }
@@ -430,7 +432,11 @@ export class Stack {
             this.checkRevision(expectedRevision);
             await this.writeComposeOverride(content);
 
-            // What the page should send with the save that follows
+            // What the page should send with the save that follows. Only a
+            // page that sent a revision has a use for it.
+            if (expectedRevision === undefined) {
+                return undefined;
+            }
             this.clearFileCache();
             return this.revision;
         });
