@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { R } from "redbean-node";
 import { ValidationError } from "./util-server";
 import { log } from "./log";
+import { AccessLevel, isAccessLevel } from "./access";
 
 /**
  * An API key as it is listed: everything but the key itself, which is only
@@ -14,8 +15,8 @@ export interface ApiKeyInfo {
     /** The start of the key, to tell it apart from the others */
     prefix : string;
 
-    /** Only allowed to read: GET requests */
-    readOnly : boolean;
+    /** What it may do */
+    access : AccessLevel;
 
     createdAt : string;
     lastUsedAt : string | null;
@@ -28,7 +29,7 @@ export interface ApiCaller {
     /** The key's ID, or null for the key in DOCKGE_API_KEY */
     id : number | null;
     name : string;
-    readOnly : boolean;
+    access : AccessLevel;
 }
 
 interface ApiKeyRow {
@@ -36,7 +37,7 @@ interface ApiKeyRow {
     name : string;
     key_hash : string;
     key_prefix : string;
-    read_only : number | boolean;
+    access : string;
     created_at : string;
     last_used_at : string | null;
 }
@@ -83,6 +84,27 @@ function constantTimeEqual(a : string, b : string) : boolean {
 
 /**
  * @param row A row of the api_key table
+ * @returns Its access; the least there is when the database holds something else
+ */
+function rowAccess(row : ApiKeyRow) : AccessLevel {
+    return isAccessLevel(row.access) ? row.access : "read";
+}
+
+/**
+ * What the key in DOCKGE_API_KEY may do, from DOCKGE_API_KEY_ACCESS. Full
+ * access without it, and the least there is when it is not a known level.
+ * @returns Its access
+ */
+export function envKeyAccess() : AccessLevel {
+    const value = (process.env.DOCKGE_API_KEY_ACCESS ?? "").trim().toLowerCase();
+    if (value === "") {
+        return "full";
+    }
+    return isAccessLevel(value) ? value : "read";
+}
+
+/**
+ * @param row A row of the api_key table
  * @returns The key as it is listed
  */
 function toInfo(row : ApiKeyRow) : ApiKeyInfo {
@@ -90,7 +112,7 @@ function toInfo(row : ApiKeyRow) : ApiKeyInfo {
         id: row.id,
         name: row.name,
         prefix: row.key_prefix,
-        readOnly: !!row.read_only,
+        access: rowAccess(row),
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at,
     };
@@ -100,9 +122,9 @@ function toInfo(row : ApiKeyRow) : ApiKeyInfo {
  * The keys the REST API accepts.
  *
  * Besides the ones created in Settings, the key in the DOCKGE_API_KEY
- * environment variable is accepted with full access, the same as on
- * finder39/dockge, for setups that configure everything through the compose
- * file.
+ * environment variable is accepted, the same as on finder39/dockge, for setups
+ * that configure everything through the compose file. It has full access unless
+ * DOCKGE_API_KEY_ACCESS says otherwise.
  */
 export class ApiKeys {
 
@@ -112,16 +134,16 @@ export class ApiKeys {
     /**
      * Create a key.
      * @param name What it is for
-     * @param readOnly Only allow it to read
+     * @param access What it may do
      * @returns The key, which is not stored and cannot be shown again, and how
      * it is listed
      */
-    static async create(name : unknown, readOnly : unknown) : Promise<{ key : string, info : ApiKeyInfo }> {
+    static async create(name : unknown, access : unknown) : Promise<{ key : string, info : ApiKeyInfo }> {
         if (typeof name !== "string" || name.trim() === "" || name.trim().length > 64) {
             throw new ValidationError("The name must be 1 to 64 characters");
         }
-        if (typeof readOnly !== "boolean") {
-            throw new ValidationError("readOnly must be a boolean");
+        if (!isAccessLevel(access)) {
+            throw new ValidationError("access must be read, operate or full");
         }
 
         const key = generateApiKey();
@@ -131,7 +153,8 @@ export class ApiKeys {
             name: name.trim(),
             key_hash: hashApiKey(key),
             key_prefix: key.slice(0, DISPLAY_PREFIX_LENGTH),
-            read_only: readOnly,
+            read_only: access === "read",
+            access,
             created_at: createdAt,
         });
 
@@ -141,7 +164,7 @@ export class ApiKeys {
                 id,
                 name: name.trim(),
                 prefix: key.slice(0, DISPLAY_PREFIX_LENGTH),
-                readOnly,
+                access,
                 createdAt,
                 lastUsedAt: null,
             },
@@ -151,6 +174,28 @@ export class ApiKeys {
     static async list() : Promise<ApiKeyInfo[]> {
         const rows = await R.knex("api_key").select("*").orderBy("id", "asc") as ApiKeyRow[];
         return rows.map(toInfo);
+    }
+
+    /**
+     * Change what a key may do, from its next request on.
+     * @param id The key
+     * @param access Its new access
+     */
+    static async setAccess(id : unknown, access : unknown) {
+        if (typeof id !== "number" || !Number.isInteger(id)) {
+            throw new ValidationError("ID must be an integer");
+        }
+        if (!isAccessLevel(access)) {
+            throw new ValidationError("access must be read, operate or full");
+        }
+
+        const updated = await R.knex("api_key").where("id", id).update({
+            read_only: access === "read",
+            access,
+        });
+        if (!updated) {
+            throw new ValidationError("API key not found");
+        }
     }
 
     /**
@@ -196,7 +241,7 @@ export class ApiKeys {
             return {
                 id: null,
                 name: "DOCKGE_API_KEY",
-                readOnly: false,
+                access: envKeyAccess(),
             };
         }
 
@@ -226,7 +271,7 @@ export class ApiKeys {
         return {
             id: row.id,
             name: row.name,
-            readOnly: !!row.read_only,
+            access: rowAccess(row),
         };
     }
 }

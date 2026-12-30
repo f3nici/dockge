@@ -144,11 +144,16 @@ Settings are environment variables on the Dockge service in `compose.yaml`. [.en
 | `DOCKGE_ENABLE_CONSOLE` | `true` turns on the console in the web UI. |
 | `DOCKGE_BASE_PATH` | Serve Dockge under a subpath, such as `/dockge`. |
 | `DOCKGE_API_KEY` | A REST API key without creating one in *Settings → API*. |
+| `DOCKGE_API_KEY_ACCESS` | What that key may do: `read`, `operate` or `full` (the default). |
 | `DOCKGE_MCP_ENABLED` | `true` keeps the MCP server on. |
 
 ### REST API
 
-The REST API lets other tools list and manage stacks on this instance and on all of its agents. It is off until a key exists: create one under *Settings → API*, or set `DOCKGE_API_KEY` in Dockge's environment. Only a hash of each key is stored, so a key is shown once, when it is created. A key can be made read-only, which allows GET requests only.
+The REST API lets other tools list and manage stacks on this instance and on all of its agents. It is off until a key exists: create one under *Settings → API*, or set `DOCKGE_API_KEY` in Dockge's environment. Only a hash of each key is stored, so a key is shown once, when it is created. Each key has an access level, which can be changed later without replacing the key:
+
+- **Read-only**: GET requests only.
+- **Operate**: also start, stop, restart and update stacks, and run auto update now.
+- **Full access**: everything, including `/api/system/prune` and changing the schedule.
 
 Send the key in an `X-API-Key` header, or as `Authorization: Bearer <key>`:
 
@@ -176,11 +181,11 @@ The endpoints and what they return follow the REST API of [finder39/dockge](http
 | GET/PUT | `/api/scheduler` | The auto update schedule: `enabled`, `cronExpression`, `defaultBehaviour` (`none` or `update`) and `pruneAfterUpdate`, plus the next run, the next image check, and whether a run is going on now |
 | POST | `/api/scheduler/trigger` | Run auto update now, like *Update now* in Settings. Answers straight away with 202. |
 
-Errors come back as `{ "ok": false, "error": "..." }` with a matching status: 401 for a missing or wrong key, 403 for a write with a read-only key, 404 for a stack or agent that is not there, 409 for something already running or refused (such as stopping Dockge's own stack), and 502 or 504 when an agent cannot be reached or does not answer in time.
+Errors come back as `{ "ok": false, "error": "..." }` with a matching status: 401 for a missing or wrong key, 403 for something the key's access level does not cover, 404 for a stack or agent that is not there, 409 for something already running or refused (such as stopping Dockge's own stack), and 502 or 504 when an agent cannot be reached or does not answer in time.
 
 ### MCP server
 
-Dockge can act as an [MCP](https://modelcontextprotocol.io) server, so Claude and other MCP clients can look after your stacks. It is off by default. Turn it on under *Settings → API*, or set `DOCKGE_MCP_ENABLED=true` in Dockge's environment. It also needs an API key, the same keys the REST API takes; a read-only key only gets the tools that change nothing.
+Dockge can act as an [MCP](https://modelcontextprotocol.io) server, so Claude and other MCP clients can look after your stacks. It is off by default. Turn it on under *Settings → API*, or set `DOCKGE_MCP_ENABLED=true` in Dockge's environment. It also needs an API key, the same keys the REST API takes; a read-only key only gets the tools that change nothing, and the other levels get all of them.
 
 To connect Claude Code:
 

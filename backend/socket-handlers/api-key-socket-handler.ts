@@ -1,7 +1,7 @@
 import { SocketHandler } from "../socket-handler.js";
 import { DockgeServer } from "../dockge-server";
 import { callbackError, callbackResult, checkLogin, DockgeSocket, doubleCheckPassword, ValidationError } from "../util-server";
-import { ApiKeys } from "../api-keys";
+import { ApiKeys, envKeyAccess } from "../api-keys";
 import { Settings } from "../settings";
 import { log } from "../log";
 import { mcpEnabled, mcpForcedByEnv } from "../routers/mcp-router";
@@ -21,6 +21,7 @@ export class ApiKeySocketHandler extends SocketHandler {
                     keys: await ApiKeys.list(),
                     // Set in the environment, so it can be mentioned but not managed
                     envKey: !!process.env.DOCKGE_API_KEY,
+                    envKeyAccess: envKeyAccess(),
                     mcpEnabled: await mcpEnabled(),
                     // DOCKGE_MCP_ENABLED turns it on whatever the setting says
                     mcpForcedByEnv: mcpForcedByEnv(),
@@ -30,7 +31,7 @@ export class ApiKeySocketHandler extends SocketHandler {
             }
         });
 
-        socket.on("createApiKey", async (name : unknown, readOnly : unknown, currentPassword : unknown, callback) => {
+        socket.on("createApiKey", async (name : unknown, access : unknown, currentPassword : unknown, callback) => {
             try {
                 checkLogin(socket);
 
@@ -41,13 +42,34 @@ export class ApiKeySocketHandler extends SocketHandler {
                     await doubleCheckPassword(socket, currentPassword);
                 }
 
-                const { key, info } = await ApiKeys.create(name, readOnly);
-                log.info("api", `API key "${info.name}" created${info.readOnly ? " (read-only)" : ""}`);
+                const { key, info } = await ApiKeys.create(name, access);
+                log.info("api", `API key "${info.name}" created with ${info.access} access`);
 
                 callbackResult({
                     ok: true,
                     key,
                     info,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        socket.on("setApiKeyAccess", async (id : unknown, access : unknown, currentPassword : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (!await Settings.get("disableAuth")) {
+                    await doubleCheckPassword(socket, currentPassword);
+                }
+
+                await ApiKeys.setAccess(id, access);
+                log.info("api", `API key ${id} now has ${access} access`);
+
+                callbackResult({
+                    ok: true,
+                    msg: "Saved",
+                    msgi18n: true,
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);

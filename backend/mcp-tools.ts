@@ -70,7 +70,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
             idempotentHint: action !== "restart",
             openWorldHint: false,
         },
-        readOnly: false,
+        access: "operate",
         async run(args) {
             const name = requiredString(args, "name");
             const endpoint = await endpointArg(args);
@@ -97,7 +97,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run() {
                 return {
                     agents: await listAgents(server, true),
@@ -123,7 +123,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const result = await listStacks(server, await endpointOf(optionalString(args, "agent")));
                 return {
@@ -141,7 +141,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const name = requiredString(args, "name");
                 return {
@@ -184,7 +184,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const name = requiredString(args, "name");
                 const endpoint = await endpointArg(args);
@@ -209,7 +209,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const name = requiredString(args, "name");
                 return {
@@ -243,7 +243,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 idempotentHint: true,
                 openWorldHint: true,
             },
-            readOnly: false,
+            access: "operate",
             async run(args) {
                 const name = requiredString(args, "name");
                 const prune = optionalBoolean(args, "prune") ?? false;
@@ -265,7 +265,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: true,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const name = requiredString(args, "name");
                 return {
@@ -306,7 +306,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run(args) {
                 const filter : UpdateHistoryFilter = {
                     limit: optionalInteger(args, "limit", 1, 100) ?? 20,
@@ -338,7 +338,7 @@ export function mcpTools(server : DockgeServer) : McpTool[] {
                 readOnlyHint: true,
                 openWorldHint: false,
             },
-            readOnly: true,
+            access: "read",
             async run() {
                 return {
                     ...await schedulerStatus(server),

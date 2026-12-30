@@ -186,7 +186,7 @@ describe("API keys", () => {
         expect(await ApiKeys.verify("from-the-environment")).toEqual({
             id: null,
             name: "DOCKGE_API_KEY",
-            readOnly: false,
+            access: "full",
         });
     });
 
@@ -198,8 +198,8 @@ describe("API keys", () => {
     });
 
     it("refuse a name that is empty or too long", async () => {
-        await expect(ApiKeys.create("  ", false)).rejects.toThrow(ValidationError);
-        await expect(ApiKeys.create("x".repeat(65), false)).rejects.toThrow(ValidationError);
-        await expect(ApiKeys.create("ok", "yes")).rejects.toThrow(ValidationError);
+        await expect(ApiKeys.create("  ", "read")).rejects.toThrow(ValidationError);
+        await expect(ApiKeys.create("x".repeat(65), "read")).rejects.toThrow(ValidationError);
+        await expect(ApiKeys.create("ok", "root")).rejects.toThrow(ValidationError);
     });
 });

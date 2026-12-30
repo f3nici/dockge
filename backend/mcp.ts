@@ -1,6 +1,7 @@
 import { ApiCaller } from "./api-keys";
 import { errorStatus } from "./api-views";
 import { log } from "./log";
+import { AccessLevel, allows } from "./access";
 
 /**
  * The Model Context Protocol, as far as Dockge speaks it: tools, over the
@@ -40,8 +41,8 @@ export interface McpTool {
     inputSchema : JsonObject;
     annotations : McpToolAnnotations;
 
-    /** Whether a read-only API key may use it */
-    readOnly : boolean;
+    /** The access an API key needs to use it */
+    access : AccessLevel;
 
     /**
      * Do it.
@@ -190,7 +191,7 @@ export function negotiateVersion(requested : unknown) : string {
  * @param context Who is calling and what tools there are
  */
 function usableTools(context : McpContext) : McpTool[] {
-    return context.caller.readOnly ? context.tools.filter((tool) => tool.readOnly) : context.tools;
+    return context.tools.filter((tool) => allows(context.caller.access, tool.access));
 }
 
 /**
@@ -214,8 +215,8 @@ async function callTool(id : string | number, params : JsonObject, context : Mcp
     }
     const args = (params.arguments ?? {}) as JsonObject;
 
-    if (context.caller.readOnly && !tool.readOnly) {
-        return rpcResult(id, toolError(`${tool.name} changes things, and this API key is read-only`));
+    if (!allows(context.caller.access, tool.access)) {
+        return rpcResult(id, toolError(`${tool.name} needs an API key with "${tool.access}" access; this one has "${context.caller.access}"`));
     }
 
     log.info("mcp", `${context.caller.name} called ${tool.name}${typeof args.name === "string" ? " on " + args.name : ""}`);

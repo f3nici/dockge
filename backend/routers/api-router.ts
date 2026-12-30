@@ -6,6 +6,7 @@ import { log } from "../log";
 import { Stack } from "../stack";
 import { Settings } from "../settings";
 import { ApiCaller, ApiKeys } from "../api-keys";
+import { allows, restAccess } from "../access";
 import { AutoUpdateManager } from "../auto-update";
 import { KumaRateLimiter } from "../rate-limiter";
 import { clientIPFrom } from "../util-server";
@@ -53,8 +54,8 @@ type ApiRequest = Request & { apiCaller? : ApiCaller };
  *
  * Off until a key exists: one created under Settings → API, or one set in the
  * DOCKGE_API_KEY environment variable. Requests send it in an X-API-Key
- * header, or as "Authorization: Bearer <key>". A read-only key may only make
- * GET requests.
+ * header, or as "Authorization: Bearer <key>". What a key may do
+ * depends on its access level, see access.ts.
  *
  * The endpoints and what they send follow the REST API of finder39/dockge, so
  * its Home Assistant integration works against this one too. Every endpoint
@@ -451,10 +452,11 @@ async function authenticate(req : ApiRequest, res : Response, next : NextFunctio
         return;
     }
 
-    if (result.caller.readOnly && req.method !== "GET" && req.method !== "HEAD") {
+    const needs = restAccess(req.method, req.path);
+    if (!allows(result.caller.access, needs)) {
         res.status(403).json({
             ok: false,
-            error: "This API key is read-only",
+            error: `This needs an API key with "${needs}" access; this one has "${result.caller.access}"`,
         });
         return;
     }

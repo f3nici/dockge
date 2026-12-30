@@ -4,6 +4,7 @@ Release notes for each version, ready to paste into a GitHub release. The newest
 
 ## Unreleased
 
+- API keys have an access level: read-only, operate (start, stop, restart and update stacks) or full access. An operate key cannot call `/api/system/prune` or change the update schedule. It can be changed under *Settings → API* without replacing the key. Existing keys keep what they could do, and `DOCKGE_API_KEY` keeps full access unless `DOCKGE_API_KEY_ACCESS` says otherwise. New keys start as read-only in the form.
 - The sign-in page no longer shows a vertical scrollbar on a normal-sized window. It sized itself to the whole window and sat under the header, so it always ran past the bottom (#111).
 - README: screenshots of the current look, light and dark, desktop and phone, and the Fenici look, passkeys and the authenticator code under Features. The Screenshots workflow sets up a few made-up stacks first, so the pictures have something on them.
 
