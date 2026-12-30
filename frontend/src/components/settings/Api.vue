@@ -3,7 +3,7 @@
         <!-- eslint-disable-next-line vue/no-v-html -- renders a $t() translation, not user input -->
         <p class="form-text" v-html="$t('apiDescription')"></p>
 
-        <div v-if="envKey" class="form-text mb-3">{{ $t("apiEnvKey") }}</div>
+        <div v-if="envKey" class="form-text mb-3">{{ $t("apiEnvKeyAccess", [ $t("apiAccess-" + envKeyAccess) ]) }}</div>
 
         <!-- A key that was just created, shown this once -->
         <div v-if="newKey" class="alert alert-success new-key">
@@ -37,8 +37,17 @@
                             <div class="form-text mt-0"><code>{{ key.prefix }}…</code> · {{ formatTime(key.createdAt) }}</div>
                         </td>
                         <td>
-                            <span v-if="key.readOnly" class="badge bg-secondary">{{ $t("apiKeyReadOnly") }}</span>
-                            <span v-else class="badge bg-primary">{{ $t("apiKeyFullAccess") }}</span>
+                            <form v-if="editing?.id === key.id" autocomplete="off" @submit.prevent="saveAccess">
+                                <select v-model="editing.access" class="form-select form-select-sm mb-1" :aria-label="$t('apiKeyAccess')">
+                                    <option v-for="level in levels" :key="level" :value="level">{{ $t("apiAccess-" + level) }}</option>
+                                </select>
+                                <input v-if="!settings.disableAuth" v-model="editing.currentPassword" type="password" class="form-control form-control-sm mb-1" required autocomplete="current-password" :placeholder="$t('Current Password')" />
+                                <button class="btn btn-primary btn-sm me-1" type="submit">{{ $t("Save") }}</button>
+                                <button class="btn btn-normal btn-sm" type="button" @click="editing = null">{{ $t("cancel") }}</button>
+                            </form>
+                            <button v-else class="btn btn-normal btn-sm" type="button" @click="editing = { id: key.id, access: key.access, currentPassword: '' }">
+                                {{ $t("apiAccess-" + key.access) }}
+                            </button>
                         </td>
                         <td>{{ key.lastUsedAt ? formatTime(key.lastUsedAt) : $t("apiKeyNeverUsed") }}</td>
                         <td class="text-end">
@@ -60,11 +69,13 @@
                 <input id="apiKeyName" v-model="form.name" class="form-control" maxlength="64" required :placeholder="$t('apiKeyNamePlaceholder')" />
             </div>
 
-            <div class="form-check form-switch mb-1">
-                <input id="apiKeyReadOnly" v-model="form.readOnly" class="form-check-input" type="checkbox" />
-                <label class="form-check-label" for="apiKeyReadOnly">{{ $t("apiKeyReadOnly") }}</label>
+            <div class="mb-3">
+                <label class="form-label" for="apiKeyAccess">{{ $t("apiKeyAccess") }}</label>
+                <select id="apiKeyAccess" v-model="form.access" class="form-select">
+                    <option v-for="level in levels" :key="level" :value="level">{{ $t("apiAccess-" + level) }}</option>
+                </select>
+                <div class="form-text">{{ $t("apiAccessHint-" + form.access) }}</div>
             </div>
-            <div class="form-text mb-3">{{ $t("apiKeyReadOnlyHint") }}</div>
 
             <div v-if="!settings.disableAuth" class="mb-3">
                 <label class="form-label" for="apiKeyPassword">{{ $t("Current Password") }}</label>
@@ -125,13 +136,18 @@ export default {
         return {
             keys: [],
             envKey: false,
+            envKeyAccess: "full",
+            levels: [ "read", "operate", "full" ],
+
+            /** The key whose access is being changed */
+            editing: null,
             mcpEnabled: false,
             mcpForcedByEnv: false,
             savingMcp: false,
             creating: false,
             form: {
                 name: "",
-                readOnly: false,
+                access: "read",
                 currentPassword: "",
             },
 
@@ -168,6 +184,7 @@ export default {
                 if (res.ok) {
                     this.keys = res.keys;
                     this.envKey = res.envKey;
+                    this.envKeyAccess = res.envKeyAccess;
                     this.mcpEnabled = !!res.mcpEnabled;
                     this.mcpForcedByEnv = !!res.mcpForcedByEnv;
                 } else {
@@ -191,7 +208,7 @@ export default {
 
         create() {
             this.creating = true;
-            this.$root.getSocket().emit("createApiKey", this.form.name, this.form.readOnly, this.form.currentPassword, (res) => {
+            this.$root.getSocket().emit("createApiKey", this.form.name, this.form.access, this.form.currentPassword, (res) => {
                 this.creating = false;
 
                 if (res.ok) {
@@ -202,7 +219,7 @@ export default {
                     this.copied = false;
                     this.form = {
                         name: "",
-                        readOnly: false,
+                        access: "read",
                         currentPassword: "",
                     };
                     this.load();
@@ -228,6 +245,17 @@ export default {
             } catch (e) {
                 this.$refs.newKeyInput.select();
             }
+        },
+
+        saveAccess() {
+            const { id, access, currentPassword } = this.editing;
+            this.$root.getSocket().emit("setApiKeyAccess", id, access, currentPassword, (res) => {
+                this.$root.toastRes(res);
+                if (res.ok) {
+                    this.editing = null;
+                    this.load();
+                }
+            });
         },
 
         confirmDelete(key) {

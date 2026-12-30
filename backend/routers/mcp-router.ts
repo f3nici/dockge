@@ -70,8 +70,8 @@ export function originAllowed(req : Request) : boolean {
  *
  * Off until turned on in Settings → API or with DOCKGE_MCP_ENABLED=true, and
  * even then only answers requests with an API key, sent as
- * "Authorization: Bearer <key>" or in an X-API-Key header. A read-only key
- * sees and uses only the tools that change nothing.
+ * "Authorization: Bearer <key>" or in an X-API-Key header. A key sees
+ * and uses only the tools its access level covers.
  *
  * It speaks the Streamable HTTP transport without sessions: every request is
  * a POST and gets one JSON answer, so GET (a stream of server messages) and

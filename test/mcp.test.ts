@@ -23,7 +23,7 @@ const readTool : McpTool = {
     annotations: {
         readOnlyHint: true,
     },
-    readOnly: true,
+    access: "read",
     async run() {
         return {
             things: [ "a", "b" ],
@@ -47,7 +47,7 @@ const writeTool : McpTool = {
     annotations: {
         readOnlyHint: false,
     },
-    readOnly: false,
+    access: "operate",
     async run(args) {
         const name = requiredString(args, "name");
         if (name === "missing") {
@@ -76,7 +76,7 @@ function context(readOnly = false) : McpContext {
         caller: {
             id: 1,
             name: "test",
-            readOnly,
+            access: readOnly ? "read" : "operate",
         },
         tools: [ readTool, writeTool, slowTool ],
         serverVersion: "2.3.0",
@@ -156,7 +156,7 @@ describe("MCP protocol", () => {
         const tools = (answer?.result as { tools : { name : string }[] }).tools;
         expect(tools.map((t) => t.name)).toEqual([ "list_things", "start_thing", "update_thing" ]);
         expect(tools[0]).not.toHaveProperty("run");
-        expect(tools[0]).not.toHaveProperty("readOnly");
+        expect(tools[0]).not.toHaveProperty("access");
     });
 
     it("lists only the read tools for a read-only key, and refuses the others", async () => {
