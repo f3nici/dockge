@@ -42,6 +42,9 @@ export const MAX_LOG_TAIL = 2000;
 /** The most log text readLogs() hands back, in characters; the oldest is cut */
 const MAX_LOG_BYTES = 256 * 1024;
 
+/** How many stacks a scan of the stacks directory reads at the same time */
+export const STACK_SCAN_CONCURRENCY = 8;
+
 export class Stack {
 
     name: string;
@@ -85,6 +88,14 @@ export class Stack {
      */
     static invalidateCache(stackName: string) : void {
         this.managedStackList.delete(stackName);
+    }
+
+    /**
+     * Whether the stacks directory has been scanned before, so that
+     * getStackList() can answer from the cache.
+     */
+    static get hasCachedList() : boolean {
+        return this.managedStackList.size > 0;
     }
 
     /**
@@ -1260,6 +1271,7 @@ export class Stack {
 
             // Scan the stacks directory, and get the stack list
             let filenameList = await fsAsync.readdir(stacksDir);
+            const stackNames : string[] = [];
 
             for (let filename of filenameList) {
                 try {
@@ -1272,16 +1284,41 @@ export class Stack {
                     if (!await Stack.composeFileExists(stacksDir, filename)) {
                         continue;
                     }
-                    filename = await Stack.normalizeStackDir(stacksDir, filename);
-                    let stack = await this.getStack(server, filename, false);
-                    stack._status = CREATED_FILE;
-                    stackList.set(filename, stack);
+                    stackNames.push(await Stack.normalizeStackDir(stacksDir, filename));
                 } catch (e) {
                     if (e instanceof Error) {
                         log.warn("getStackList", `Failed to get stack ${filename}, error: ${e.message}`);
                     }
                 }
             }
+
+            // Each stack takes a "docker compose ps" of its own, which one
+            // after another added up to seconds. Only the reading is done side
+            // by side: the renames above could get in each other's way.
+            const stacks : (Stack | undefined)[] = new Array(stackNames.length);
+            let next = 0;
+            const readStacks = async () => {
+                while (next < stackNames.length) {
+                    const index = next++;
+                    try {
+                        const stack = await this.getStack(server, stackNames[index], false);
+                        stack._status = CREATED_FILE;
+                        stacks[index] = stack;
+                    } catch (e) {
+                        if (e instanceof Error) {
+                            log.warn("getStackList", `Failed to get stack ${stackNames[index]}, error: ${e.message}`);
+                        }
+                    }
+                }
+            };
+            await Promise.all(Array.from({ length: STACK_SCAN_CONCURRENCY }, readStacks));
+
+            // Filled in directory order, not in the order the reads finished
+            stacks.forEach((stack, index) => {
+                if (stack) {
+                    stackList.set(stackNames[index], stack);
+                }
+            });
 
             // Cache by copying
             this.managedStackList = new Map(stackList);

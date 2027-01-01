@@ -6,6 +6,7 @@ Release notes for each version, ready to paste into a GitHub release. The newest
 
 - The sign-in page no longer shows a vertical scrollbar on a normal-sized window. It sized itself to the whole window and sat under the header, so it always ran past the bottom (#111).
 - README: screenshots of the current look, light and dark, desktop and phone, and the Fenici look, passkeys and the authenticator code under Features. The Screenshots workflow sets up a few made-up stacks first, so the pictures have something on them.
+- The stack list shows up faster after signing in or reloading the page, most of all with many stacks. The list from the last scan is sent first and the fresh one follows, and a scan reads eight stacks at a time instead of one.
 
 ## V2.5.1
 
