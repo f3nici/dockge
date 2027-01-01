@@ -435,11 +435,7 @@ export class DockgeServer {
         // may ask this instance to do.
         await this.sendInfo(socket);
 
-        try {
-            this.sendStackList();
-        } catch (e) {
-            log.error("server", e);
-        }
+        this.sendStackListAfterLogin().catch((e) => log.error("server", e));
 
         // So the dashboard has figures straight away, not up to 5 seconds later
         this.sendHostStats(socket).catch((e) => log.error("server", e));
@@ -830,6 +826,18 @@ export class DockgeServer {
         } catch (e) {
             log.warn("trash", `Could not empty the trash: ${e}`);
         }
+    }
+
+    /**
+     * Send the stack list after a login: the cached one first, which takes a
+     * fraction of the time, so there is something to see while the stacks
+     * directory is scanned for the fresh one.
+     */
+    async sendStackListAfterLogin() {
+        if (Stack.hasCachedList) {
+            await this.sendStackList(true);
+        }
+        await this.sendStackList();
     }
 
     async sendStackList(useCache = false) {
